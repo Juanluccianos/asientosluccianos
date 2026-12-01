@@ -1964,6 +1964,9 @@ function iaHtml(g, { extras = [], porSociedad = null } = {}) {
     a.esta = a.esta || !!h.es_esta; a.meses[h.mes] = h;
   }
   const filasApps = [...apps.values()].sort((a, b) => (b.esta - a.esta) || ((b.meses[p.mes]?.usd || 0) - (a.meses[p.mes]?.usd || 0)));
+  // Por sociedad: siempre (igual en todas las apps). Si la app no la manda, es toda de Argentina.
+  const estaApp = [...apps.values()].find(a => a.esta);
+  if (!porSociedad) porSociedad = [{ nombre: 'Argentina', meses: estaApp ? estaApp.meses : {} }];
   const tabla = (titulo, nombreCol, filas) => {
     if (!filas.length) return '';
     const tm = (m) => filas.reduce((s, f) => s + (Number(f.meses[m]?.usd) || 0), 0);
@@ -1979,7 +1982,7 @@ function iaHtml(g, { extras = [], porSociedad = null } = {}) {
       <div><small>Tope mensual</small><strong>${p.tope_usd != null ? cfgUSD(p.tope_usd) : '—'}</strong><span>${p.porcentaje != null ? `usado ${p.porcentaje}%` : 'entre todas las apps'}</span></div>
       <div><small>Costo por lectura</small><strong>${p.costo_promedio_usd != null ? cfgUSD(p.costo_promedio_usd) : '—'}</strong><span>promedio del mes</span></div>
     </div>
-    ${porSociedad ? tabla('Esta app, por sociedad', 'Sociedad', porSociedad) : ''}
+    ${tabla('Esta app, por sociedad', 'Sociedad', porSociedad) || '<div class="cfg-t">Esta app, por sociedad</div><p class="cfg-d">Todavía sin gasto registrado.</p>'}
     ${tabla('Todas las apps, mes a mes', 'App', filasApps)}
     <div class="cfg-t">Modelos en uso · se prueban en este orden</div>
     ${modelos.length ? `<div class="cfg-tw"><table class="cfg-tb"><thead><tr><th>Modelo</th><th>Estado</th><th class="n">Llamadas hoy</th><th class="n">Errores hoy</th></tr></thead><tbody>
