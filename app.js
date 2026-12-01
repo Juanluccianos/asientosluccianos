@@ -1052,11 +1052,11 @@ async function vistaImportar(el) {
       <div class="acciones"><button class="btn" id="b-modelo">${ICO.download}Descargar modelo</button></div></div>
     ${emps.length ? `<div class="panel panel-pad" style="margin-bottom:16px">
       <div class="fila" style="align-items:end">
-        <div class="campo"><label for="imp-emp">Empresa</label><select id="imp-emp">${emps.map(e => `<option value="${e.cuit}" ${e.cuit === elegida?.cuit ? 'selected' : ''}>${esc(e.razon_social)}${/^\d{11}$/.test(e.cuit) ? ' · ' + fmtCuit(e.cuit) : ''}</option>`).join('')}</select></div>
+        <div class="campo"><label for="imp-emp">Se carga en</label>${emps.length === 1 ? `<div class="campo-fijo" style="padding:9px 0"><b>${esc(elegida.razon_social)}</b></div>` : ''}<select id="imp-emp" ${emps.length === 1 ? 'hidden' : ''}>${emps.map(e => `<option value="${e.cuit}" ${e.cuit === elegida?.cuit ? 'selected' : ''}>${esc(e.razon_social)}${/^\d{11}$/.test(e.cuit) ? ' · ' + fmtCuit(e.cuit) : ''}</option>`).join('')}</select></div>
         <div class="campo"><label>Ejercicio en Shares</label><div id="imp-ej" class="mono" style="padding:9px 0"></div></div>
       </div>
       <label class="drop" id="drop" tabindex="0">${ICO.upload}<span>Arrastrá el Excel acá o tocá para elegirlo</span><small class="muted">.xlsx o .xls · un bloque por asiento (Fecha, renglones, Totales y observación) o una fila por renglón · lee todas las hojas</small><input type="file" id="f-xls" accept=".xlsx,.xls,.csv" hidden></label>
-    </div>` : `<div class="panel panel-pad"><h2 style="margin-bottom:6px">No hay empresas configuradas</h2><p class="muted">Para importar, cargá la empresa con su CUIT y el año del ejercicio en Configuración → Empresas.</p></div>`}
+    </div>` : `<div class="panel panel-pad"><h2 style="margin-bottom:6px">Falta la empresa de Argentina</h2><p class="muted">Se carga una sola vez: Configuración → Empresas → “Traer de la app de facturas”. El plan de cuentas se trae solo de Shares.</p></div>`}
     <div id="prev"></div>`;
   $('#b-modelo').onclick = descargarModelo;
   if (!emps.length) return;
@@ -1226,7 +1226,7 @@ async function vistaAsientos(el) {
     <div class="seg" id="seg"></div>
     <div class="panel"><div class="filtros">
       <div class="campo ancho"><label for="q">Buscar</label><input id="q" placeholder="Asiento, observaciones, cuenta o N° de Shares" value="${esc(q)}"></div>
-      <div class="campo"><label for="f-emp">Empresa</label><select id="f-emp"><option value="">Todas</option>${emps.map(e => `<option value="${e.cuit}" ${e.cuit === fEmp ? 'selected' : ''}>${esc(e.razon_social)}</option>`).join('')}</select></div>
+      <div class="campo" ${emps.length <= 1 ? 'hidden' : ''}><label for="f-emp">Empresa</label><select id="f-emp"><option value="">Todas</option>${emps.map(e => `<option value="${e.cuit}" ${e.cuit === fEmp ? 'selected' : ''}>${esc(e.razon_social)}</option>`).join('')}</select></div>
       <div class="campo"><label for="f-d">Desde</label><input type="date" id="f-d"></div>
       <div class="campo"><label for="f-h">Hasta</label><input type="date" id="f-h"></div>
     </div><div class="tabla-wrap"><table><thead>${encabezadoAsientos()}</thead><tbody id="tb"><tr><td colspan="7" class="vacio"><span class="cargando"></span></td></tr></tbody></table></div>
@@ -1524,6 +1524,15 @@ async function adminEmpresas(el) {
       alMontar: (m, cerrar) => $$('[data-agregar]', m).forEach(b => b.onclick = () => { const x = lista.find(y => y.cuit === b.dataset.agregar); cerrar(); form({ cuit: x.cuit, razon_social: x.razon_social, nueva: true }); }),
     });
   });
+  if (afuera) {
+    const e = r.empresas[0];
+    el.innerHTML = `<p class="muted">La empresa de <b>${esc(socActual().nombre)}</b> se arma sola al elegir la sociedad arriba, y el plan de cuentas se trae solo de Shares. Solo hace falta revisar el año del ejercicio si Shares tiene otro (igual lo avisa y se corrige solo en el primer envío).</p>
+      ${e ? `<div class="tabla-wrap"><table><thead><tr><th>Sociedad</th><th>Año</th><th>Ejercicio</th><th class="num">Cuentas</th><th></th></tr></thead><tbody><tr><td><b>${esc(e.razon_social)}</b><small class="sub-celda">${esc(paisDeSoc({ sigla: e.cuit }))}</small></td><td class="mono">${esc(e.periodo_contable || '—')}</td>
+        <td class="mono">${e.pdesde && e.phasta ? `${fmtF(e.pdesde)} al ${fmtF(e.phasta)}` : '<span class="muted">según Shares</span>'}</td><td class="num">${e.cuentas || '<span class="muted">trayendo…</span>'}</td><td class="acciones"><button class="btn btn-chico" data-ed="${e.cuit}">Editar ejercicio</button></td></tr></tbody></table></div>` : '<p class="muted">Armando la empresa…</p>'}`;
+    const b = $('[data-ed]', el);
+    if (b) b.onclick = () => form({ ...e });
+    return;
+  }
   $$('[data-ed]', el).forEach(b => b.onclick = () => form(r.empresas.find(x => x.cuit === b.dataset.ed)));
   $$('[data-del]', el).forEach(b => b.onclick = async () => await confirmar('¿Quitar esta empresa y su plan de cuentas?') && conBoton(b, async () => { await api('/api/empresas/' + b.dataset.del, { method: 'DELETE' }); S.empresas = null; adminEmpresas(el); }));
 }
@@ -1534,10 +1543,10 @@ async function adminCuentas(el) {
   let cuit = sessionStorage.getItem('plan_emp') || emps[0].cuit;
   if (!emps.some(e => e.cuit === cuit)) cuit = emps[0].cuit;
   el.innerHTML = `<div class="filtros" style="padding:0 0 14px;border:0">
-      <div class="campo"><label for="pe">Empresa</label><select id="pe">${emps.map(e => `<option value="${e.cuit}" ${e.cuit === cuit ? 'selected' : ''}>${esc(e.razon_social)}</option>`).join('')}</select></div>
+      <div class="campo" ${emps.length <= 1 ? 'hidden' : ''}><label for="pe">Empresa</label><select id="pe">${emps.map(e => `<option value="${e.cuit}" ${e.cuit === cuit ? 'selected' : ''}>${esc(e.razon_social)}</option>`).join('')}</select></div>
       <div class="campo ancho"><label for="pq">Filtrar</label><input id="pq" placeholder="Código o denominación"></div>
       <div class="campo"><div class="acciones"><button class="btn btn-negro" id="b-shares">${ICO.refresh}Traer de Shares</button><button class="btn" id="b-imp">${ICO.upload}Importar Excel</button></div></div></div>
-    <p class="small muted">El código es el de Shares para asientos (el legajo de la cuenta, hasta 3 dígitos). “Traer de Shares” usa el mismo catálogo que la app de facturas. Las cuentas destildadas no reciben asientos (títulos, cuentas madre).</p>
+    <p class="small muted">El plan se trae solo de Shares la primera vez; “Traer de Shares” lo actualiza. El código es el de Shares para asientos (el legajo de la cuenta, hasta 3 dígitos). “Traer de Shares” usa el mismo catálogo que la app de facturas. Las cuentas destildadas no reciben asientos (títulos, cuentas madre).</p>
     <div id="pl"></div>`;
   const cargar = async () => {
     const r = await api('/api/cuentas?empresa=' + cuit);
