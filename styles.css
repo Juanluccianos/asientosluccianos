@@ -859,3 +859,28 @@ tfoot td { border-top: 1px solid var(--line-strong); background: var(--surface-2
    desbordamiento "visible", y con un alto máximo eso hacía que la tabla se saliera del recuadro. */
 .tabla-wrap.tabla-scroll { overflow: auto; max-height: 60vh; border: 1px solid var(--line); border-radius: var(--r-md, 10px); }
 .tabla-scroll thead th { position: sticky; top: 0; z-index: 1; }
+
+/* ---------- Multi-país: selector de sociedad (botón verde y lista agrupada por país) ---------- */
+.soc-sel { position: relative; flex: none; }
+.soc-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; max-width: 260px; padding: 0 10px 0 5px; border-radius: var(--r-pill); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); background: var(--accent-soft); color: var(--accent-ink); font: 600 13.5px var(--sans); cursor: pointer; transition: background .15s, border-color .15s; }
+.soc-btn:hover { background: color-mix(in srgb, var(--accent) 16%, var(--accent-soft)); }
+.soc-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+.soc-ic { width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.soc-ic svg.i { width: 15px; height: 15px; }
+.soc-nom { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.soc-ch svg.i { width: 15px; height: 15px; color: var(--accent); transition: transform .15s; display: block; }
+.soc-btn[aria-expanded="true"] .soc-ch svg.i { transform: rotate(180deg); }
+.soc-pan { position: absolute; right: 0; top: calc(100% + 8px); width: 300px; max-height: min(70vh, 520px); overflow: auto; z-index: 60; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--sh-2); padding: 6px; }
+.soc-g { font: 700 11px var(--sans); letter-spacing: .6px; text-transform: uppercase; color: var(--muted); padding: 10px 10px 4px; }
+.soc-op { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--text); text-align: left; cursor: pointer; font: 600 13.5px var(--sans); }
+.soc-op:hover, .soc-op:focus-visible { background: var(--surface-2); outline: none; }
+.soc-op.sel { background: var(--accent-soft); }
+.soc-av { width: 30px; height: 30px; border-radius: 9px; background: var(--surface-2); color: var(--muted); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.soc-av svg.i { width: 16px; height: 16px; }
+.soc-op.sel .soc-av { background: var(--accent); color: var(--on-accent); }
+.soc-t { flex: 1; min-width: 0; color: var(--text); }
+.soc-t small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
+.soc-ok { visibility: hidden; color: var(--accent); }
+.soc-ok svg.i { width: 16px; height: 16px; display: block; }
+.soc-op.sel .soc-ok { visibility: visible; }
+@media (max-width: 860px) { .soc-btn { max-width: 150px; padding-right: 8px; } .soc-pan { position: fixed; left: 12px; right: 12px; top: calc(var(--top-h, 60px) + env(safe-area-inset-top, 0px) + 6px); width: auto; } }

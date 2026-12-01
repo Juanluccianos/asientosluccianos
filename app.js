@@ -115,6 +115,8 @@ let rapidaRedibujo = null;
 function rapidaClave(path) { let u = ''; try { u = localStorage.getItem('herr_uid') || ''; } catch (e) { /* sin storage */ } return 'rapida:' + u + ':' + path; }
 function rapidaGuardar(k, d) { try { localStorage.setItem(k, JSON.stringify({ at: Date.now(), data: d })); } catch (e) { /* sin lugar: se ignora */ } }
 async function api(path, opts = {}) {
+  // Multi-país: con una sociedad de afuera elegida, todo se pide para esa sociedad
+  if (S.soc && S.soc !== 'ARGENTINA' && /^\/api\//.test(path) && !/^\/api\/(yo|logout)(\/|$)/.test(path) && !/[?&]soc=/.test(path)) path += (path.includes('?') ? '&' : '?') + 'soc=' + encodeURIComponent(S.soc);
   const metodo = String(opts.method || 'GET').toUpperCase();
   if (metodo !== 'GET') {
     // se cambió algo: lo guardado de las pantallas rápidas (tablero, contadores) ya no vale
@@ -843,8 +845,8 @@ function shell(ruta) {
     </aside>
     <div style="min-width:0">
       <header class="top"><img class="marca-m" src="logo-negro.png" alt="Lucciano's"><div class="crumbs">${ruta.miga}</div>
-        <label class="buscar">${ICO.search}<input id="buscar-global" placeholder="Buscar asiento o cuenta…" title="Buscá por asiento, observación, cuenta o N° de Shares" aria-label="Buscar"><kbd>Ctrl K</kbd></label>
-        <div class="estado-sis" title="Envío a Shares"><i style="${okEnvio ? '' : 'background:var(--warn);box-shadow:0 0 0 3px var(--warn-bg)'}"></i>${esc(txtEnvio)}</div><button class="ibtn" id="b-actualizar" title="Actualizar" aria-label="Actualizar">${ICO.refresh}</button></header>
+        <label class="buscar">${ICO.search}<input id="buscar-global" placeholder="Buscar…" title="Buscá por asiento, observación, cuenta o N° de Shares (Ctrl K)" aria-label="Buscar asiento o cuenta (Ctrl K)"></label><span style="flex:1"></span>
+        ${okEnvio ? '' : `<div class="estado-sis" title="Envío a Shares"><i style="background:var(--warn);box-shadow:0 0 0 3px var(--warn-bg)"></i>${esc(txtEnvio)}</div>`}${selectorSoc()}<button class="ibtn" id="b-actualizar" title="Actualizar" aria-label="Actualizar">${ICO.refresh}</button></header>
       <main id="vista" class="entra"><div class="vacio"><span class="cargando"></span></div></main>
     </div></div>
     <nav class="mnav" aria-label="Secciones">
@@ -876,6 +878,7 @@ async function router() {
   const r = RUTAS.find(x => x.re.test(h)) || RUTAS[0];
   const m = h.match(r.re) || [];
   $('#app').innerHTML = shell(r);
+  conectarSelector();
   $('#b-actualizar').onclick = actualizar;
   $('#b-tema').onclick = alternarTema;
   const bg = $('#buscar-global');
@@ -908,6 +911,10 @@ async function cargarYo() {
   const r = await api('/api/yo');
   S.user = r.usuario;
   S.cfg = { envio_habilitado: !!r.envio_habilitado, tope_por_envio: Number(r.tope_por_envio) || 0 };
+  // Sociedades de la persona (selector de arriba); se recuerda la última elegida
+  S.socs = r.sociedades && r.sociedades.length ? r.sociedades : [{ sigla: 'ARGENTINA', nombre: 'Argentina', moneda: 'PES' }];
+  let g = null; try { g = localStorage.getItem('asientos_soc'); } catch { /* sin storage */ }
+  if (!S.soc || !S.socs.some(s => s.sigla === S.soc)) S.soc = S.socs.some(s => s.sigla === g) ? g : S.socs[0].sigla;
 }
 
 async function iniciar() {
@@ -1048,7 +1055,7 @@ async function vistaImportar(el) {
       <div class="acciones"><button class="btn" id="b-modelo">${ICO.download}Descargar modelo</button></div></div>
     ${emps.length ? `<div class="panel panel-pad" style="margin-bottom:16px">
       <div class="fila" style="align-items:end">
-        <div class="campo"><label for="imp-emp">Empresa</label><select id="imp-emp">${emps.map(e => `<option value="${e.cuit}" ${e.cuit === elegida?.cuit ? 'selected' : ''}>${esc(e.razon_social)} · ${fmtCuit(e.cuit)}</option>`).join('')}</select></div>
+        <div class="campo"><label for="imp-emp">Empresa</label><select id="imp-emp">${emps.map(e => `<option value="${e.cuit}" ${e.cuit === elegida?.cuit ? 'selected' : ''}>${esc(e.razon_social)}${/^\d{11}$/.test(e.cuit) ? ' · ' + fmtCuit(e.cuit) : ''}</option>`).join('')}</select></div>
         <div class="campo"><label>Ejercicio en Shares</label><div id="imp-ej" class="mono" style="padding:9px 0"></div></div>
       </div>
       <label class="drop" id="drop" tabindex="0">${ICO.upload}<span>Arrastrá el Excel acá o tocá para elegirlo</span><small class="muted">.xlsx o .xls · un bloque por asiento (Fecha, renglones, Totales y observación) o una fila por renglón · lee todas las hojas</small><input type="file" id="f-xls" accept=".xlsx,.xls,.csv" hidden></label>
@@ -1469,16 +1476,17 @@ async function adminEmpresas(el) {
   const r = await api('/api/empresas');
   S.empresas = r.empresas;
   const ext = (r.sociedades_ext || []).filter(x => !r.empresas.some(e => e.cuit === x.sigla));
-  el.innerHTML = `<div class="acciones" style="margin-bottom:12px">${r.ve_argentina === false ? '' : `<button class="btn btn-negro" id="b-fact">${ICO.download}Traer de la app de facturas</button><button class="btn" id="b-ne">${ICO.plus}Nueva empresa a mano</button>`}${ext.length ? `<button class="btn" id="b-ext">${ICO.plus}Agregar sociedad de otro país</button>` : ''}</div>
+  const afuera = r.soc && r.soc !== 'ARGENTINA';
+  el.innerHTML = `<div class="acciones" style="margin-bottom:12px">${r.ve_argentina === false || afuera ? '' : `<button class="btn btn-negro" id="b-fact">${ICO.download}Traer de la app de facturas</button><button class="btn" id="b-ne">${ICO.plus}Nueva empresa a mano</button>`}${ext.length ? `<button class="btn" id="b-ext">${ICO.plus}Agregar sociedad de otro país</button>` : ''}</div>
     <p class="small muted">El año del ejercicio es el que tiene abierto Shares para la empresa. Si no lo sabés, dejá el año en curso: si no coincide, Shares rechaza el primer asiento (sin registrar nada), avisa cuál es el correcto y la app lo corrige sola. Las fechas de inicio y cierre son opcionales.</p>
-    <div class="tabla-wrap"><table><thead><tr><th>CUIT / sociedad</th><th>Razón social</th><th>Año</th><th>Ejercicio</th><th class="num">Cuentas</th><th>Estado</th><th></th></tr></thead><tbody>
-    ${r.empresas.map(e => `<tr><td class="mono">${fmtCuit(e.cuit)}</td><td>${esc(e.razon_social)}</td><td class="mono">${esc(e.periodo_contable || '—')}</td>
+    <div class="tabla-wrap"><table><thead><tr><th>${afuera ? 'País' : 'CUIT'}</th><th>Razón social</th><th>Año</th><th>Ejercicio</th><th class="num">Cuentas</th><th>Estado</th><th></th></tr></thead><tbody>
+    ${r.empresas.map(e => `<tr><td class="${afuera ? '' : 'mono'}">${afuera ? esc(paisDeSoc({ sigla: e.cuit })) : fmtCuit(e.cuit)}</td><td>${esc(e.razon_social)}</td><td class="mono">${esc(e.periodo_contable || '—')}</td>
       <td class="mono">${e.pdesde && e.phasta ? `${fmtF(e.pdesde)} al ${fmtF(e.phasta)}` : '<span class="txt-warn">sin fechas</span>'}</td><td class="num">${e.cuentas || '—'}</td>
       <td>${e.activa ? 'Activa' : '<span class="muted">Inactiva</span>'}</td><td class="acciones"><button class="btn btn-chico" data-ed="${e.cuit}">Editar</button><button class="btn btn-chico btn-rojo" data-del="${e.cuit}">Quitar</button></td></tr>`).join('') || '<tr><td colspan="7" class="vacio">Sin empresas cargadas.</td></tr>'}
     </tbody></table></div>`;
   const form = (e = {}) => modal(`<h2>${e.cuit && !e.nueva ? 'Editar empresa' : 'Nueva empresa'}</h2><form id="f-emp">
       ${e.pais && e.pais !== 'ARGENTINA' ? `<input type="hidden" name="pais" value="${esc(e.pais)}">` : ''}
-      <div class="fila"><div class="campo"><label>${e.pais && e.pais !== 'ARGENTINA' ? 'Sociedad (sigla en Shares)' : 'CUIT'}</label><input name="cuit" class="mono" value="${esc(e.cuit || '')}" ${e.cuit ? 'readonly' : ''} required></div>
+      <div class="fila">${e.pais && e.pais !== 'ARGENTINA' ? `<input type="hidden" name="cuit" value="${esc(e.cuit || '')}">` : `<div class="campo"><label>CUIT</label><input name="cuit" class="mono" value="${esc(e.cuit || '')}" ${e.cuit ? 'readonly' : ''} required></div>`}
       <div class="campo"><label>Año del ejercicio en Shares</label><input name="periodo_contable" class="mono" inputmode="numeric" value="${esc(e.periodo_contable || new Date().getFullYear())}" required></div></div>
       <div class="ayuda" style="margin:-4px 0 12px">Si no estás seguro, dejá el año en curso: si Shares tiene otro, lo avisa en el primer envío y la app lo corrige.</div>
       <div class="campo"><label>Razón social</label><input name="razon_social" value="${esc(e.razon_social || '')}" required></div>
@@ -1957,7 +1965,9 @@ function iaHtml(g, { extras = [], porSociedad = null } = {}) {
   if (g.error) return `<div class="cfg"><p class="cfg-e">${cfgEsc(g.error)}</p></div>`;
   const p = g.pago || {};
   const hoy = new Date();
-  const meses = Array.from({ length: 6 }, (_, i) => new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth() - 5 + i, 1)).toISOString().slice(0, 7));
+  // Desde noviembre 2026 (cuando arrancó el gasto en IA) hasta este mes; como mucho los últimos 6
+  const IA_DESDE = '2026-11';
+  const meses = Array.from({ length: 6 }, (_, i) => new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth() - 5 + i, 1)).toISOString().slice(0, 7)).filter(m => m >= IA_DESDE);
   const apps = new Map();
   for (const h of p.historial || []) {
     const a = apps.get(h.app) || (apps.set(h.app, { nombre: h.app, esta: !!h.es_esta, meses: {} }), apps.get(h.app));
@@ -1991,4 +2001,53 @@ function iaHtml(g, { extras = [], porSociedad = null } = {}) {
         <td class="n">${m.llamadas_hoy || 0}</td><td class="n">${m.errores_hoy || 0}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="cfg-d">Sin datos de los modelos.</p>'}
     <div class="cfg-pie">${extras.filter(Boolean).map(([k, v]) => `${cfgEsc(k)}: <b>${cfgEsc(v)}</b>`).join(' · ')}${extras.length ? '<br>' : ''}En dólares, como cobra el servicio. El tope es compartido entre todas las apps.</div>
   </div>`;
+}
+
+// ===========================================================================
+//  MULTI-PAÍS (1.3.0): el mismo selector de sociedad que Facturas y Costos.
+//  Con una sociedad de afuera se ve y se carga solo lo de esa sociedad.
+// ===========================================================================
+const regionDeSigla = (s) => String(s || '').toUpperCase().replace(/\d+$/, '');
+const socActual = () => (S.socs || []).find(s => s.sigla === S.soc) || { sigla: 'ARGENTINA', nombre: 'Argentina', moneda: 'PES' };
+const GRUPO_REG = { ITA: 'Europa', ESP: 'Europa', U: 'Uruguay', USA: 'Estados Unidos', CL: 'Chile', PY: 'Paraguay', MAR: 'Marruecos' };
+const PAIS_REG = { ITA: 'Italia', ESP: 'España', U: 'Uruguay', USA: 'Estados Unidos', CL: 'Chile', PY: 'Paraguay', MAR: 'Marruecos' };
+const paisDeSoc = (s) => s.sigla === 'ARGENTINA' ? 'Argentina' : (PAIS_REG[regionDeSigla(s.region || s.sigla)] || '');
+const ICO_SOC = {
+  building: svgI('<path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M3 21h18M8 7h4M8 11h4M8 15h4"/>'),
+  store: svgI('<path d="M3 9l1.5-5h15L21 9M3 9v11h18V9M3 9h18M9 20v-6h6v6"/>'),
+  chev: svgI('<path d="m6 9 6 6 6-6"/>'),
+  check: svgI('<path d="M20 6 9 17l-5-5"/>'),
+};
+function selectorSoc() {
+  if (!S.socs || S.socs.length < 2) return '';
+  const act = socActual(), grupos = [];
+  for (const s of S.socs) {
+    const g = s.sigla === 'ARGENTINA' ? 'Argentina' : (GRUPO_REG[regionDeSigla(s.region || s.sigla)] || 'Otras');
+    let x = grupos.find(y => y.g === g); if (!x) grupos.push(x = { g, items: [] }); x.items.push(s);
+  }
+  return `<div class="soc-sel" id="soc-sel"><button type="button" class="soc-btn" aria-haspopup="listbox" aria-expanded="false" title="Sociedad con la que trabajás">
+      <span class="soc-ic">${act.sigla === 'ARGENTINA' ? ICO_SOC.store : ICO_SOC.building}</span><span class="soc-nom">${esc(act.nombre)}</span><span class="soc-ch">${ICO_SOC.chev}</span></button>
+    <div class="soc-pan" role="listbox" hidden>${grupos.map(g => `<div class="soc-g">${esc(g.g)}</div>${g.items.map(s => `<button type="button" class="soc-op ${s.sigla === S.soc ? 'sel' : ''}" role="option" aria-selected="${s.sigla === S.soc}" data-soc="${esc(s.sigla)}">
+        <span class="soc-av">${s.sigla === 'ARGENTINA' ? ICO_SOC.store : ICO_SOC.building}</span><span class="soc-t">${esc(s.nombre)}<small>${s.sigla === 'ARGENTINA' ? 'Todas las empresas de Argentina' : esc(paisDeSoc(s))}</small></span><span class="soc-ok">${ICO_SOC.check}</span></button>`).join('')}`).join('')}</div></div>`;
+}
+function elegirSoc(sigla) {
+  S.soc = sigla; S.empresas = null; S.cnt = null;
+  try { localStorage.setItem('asientos_soc', sigla); } catch { /* sin storage */ }
+  empresas().catch(() => null);
+  if (location.hash === '#/inicio') router(); else location.hash = '#/inicio';
+}
+function conectarSelector() {
+  const w = $('#soc-sel');
+  if (!w) return;
+  const btn = $('.soc-btn', w), pan = $('.soc-pan', w);
+  const cerrar = () => { pan.hidden = true; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('mousedown', fuera, true); document.removeEventListener('keydown', tecla, true); };
+  const fuera = (e) => { if (!w.contains(e.target)) cerrar(); };
+  const tecla = (e) => { if (e.key === 'Escape') { cerrar(); btn.focus(); } };
+  btn.onclick = () => {
+    if (!pan.hidden) return cerrar();
+    pan.hidden = false; btn.setAttribute('aria-expanded', 'true');
+    document.addEventListener('mousedown', fuera, true); document.addEventListener('keydown', tecla, true);
+    ($('.soc-op.sel', pan) || $('.soc-op', pan))?.focus();
+  };
+  $$('.soc-op', pan).forEach(o => o.onclick = () => { cerrar(); if (o.dataset.soc !== S.soc) elegirSoc(o.dataset.soc); });
 }
