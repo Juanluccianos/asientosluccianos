@@ -757,9 +757,6 @@ function descargarModelo() {
 // ---------------------------------------------------------------------------
 //  Login
 // ---------------------------------------------------------------------------
-function colorBarra(c) {
-  $$('meta[name="theme-color"]').forEach(m => { if (!m.dataset.orig) m.dataset.orig = m.content; m.content = c || m.dataset.orig; });
-}
 
 async function vistaLogin() {
   let setup = false;
