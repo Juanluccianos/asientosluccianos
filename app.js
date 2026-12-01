@@ -1462,8 +1462,8 @@ async function adminSalud(el) {
       { ok: s.envio_habilitado, txtNo: 'Apagado', t: 'Envío a Shares', det: s.envio_habilitado ? (s.tope_por_envio ? `Activo en modo prueba: hasta ${s.tope_por_envio} asientos por envío` : 'Activo, sin tope') : 'Se importa y controla, pero no se registra nada' },
     ] },
     { titulo: 'Datos', filas: [
-      { ok: s.empresas > 0 && !s.empresas_sin_ejercicio, t: 'Empresas', det: `${s.empresas} activas`, err: s.empresas_sin_ejercicio ? `${s.empresas_sin_ejercicio} sin año o fechas del ejercicio` : '' },
-      { ok: s.empresas_con_plan >= s.empresas && s.empresas > 0, t: 'Plan de cuentas', det: `${s.empresas_con_plan} de ${s.empresas} empresas con plan cargado (sin plan, las cuentas las controla Shares al enviar)` },
+      { ok: s.empresas > 0 && !s.empresas_sin_ejercicio, t: 'Empresa', det: s.empresas ? 'Lista para cargar asientos' : 'Se arma sola al elegir la sociedad', err: s.empresas_sin_ejercicio ? 'Falta el año del ejercicio (Configuración → Empresas)' : '' },
+      { ok: true, t: 'Plan de cuentas', det: s.empresas_con_plan ? 'Cargado: la app controla las cuentas antes de enviar' : 'Opcional: sin plan, las cuentas las controla Shares al recibir cada asiento' },
     ] },
   ], `Versión ${esc(s.version)}`);
   $$('[data-probar]', el).forEach(b => b.onclick = () => conBoton(b, async () => { const r = await api('/api/probar/' + b.dataset.probar, { method: 'POST' }); toast(r.mensaje); }));
@@ -1474,6 +1474,7 @@ async function adminEmpresas(el) {
   S.empresas = r.empresas;
   const ext = (r.sociedades_ext || []).filter(x => !r.empresas.some(e => e.cuit === x.sigla));
   const afuera = r.soc && r.soc !== 'ARGENTINA';
+  const unaSola = afuera || r.empresas.length > 0;   // Argentina es una sola sociedad: igual que afuera
   el.innerHTML = `<div class="acciones" style="margin-bottom:12px">${r.ve_argentina === false || afuera ? '' : `<button class="btn btn-negro" id="b-fact">${ICO.download}Traer de la app de facturas</button><button class="btn" id="b-ne">${ICO.plus}Nueva empresa a mano</button>`}${ext.length ? `<button class="btn" id="b-ext">${ICO.plus}Agregar sociedad de otro país</button>` : ''}</div>
     <p class="small muted">El año del ejercicio es el que tiene abierto Shares para la empresa. Si no lo sabés, dejá el año en curso: si no coincide, Shares rechaza el primer asiento (sin registrar nada), avisa cuál es el correcto y la app lo corrige sola. Las fechas de inicio y cierre son opcionales.</p>
     <div class="tabla-wrap"><table><thead><tr><th>${afuera ? 'País' : 'CUIT'}</th><th>Razón social</th><th>Año</th><th>Ejercicio</th><th class="num">Cuentas</th><th>Estado</th><th></th></tr></thead><tbody>
@@ -1524,11 +1525,11 @@ async function adminEmpresas(el) {
       alMontar: (m, cerrar) => $$('[data-agregar]', m).forEach(b => b.onclick = () => { const x = lista.find(y => y.cuit === b.dataset.agregar); cerrar(); form({ cuit: x.cuit, razon_social: x.razon_social, nueva: true }); }),
     });
   });
-  if (afuera) {
+  if (unaSola) {
     const e = r.empresas[0];
-    el.innerHTML = `<p class="muted">La empresa de <b>${esc(socActual().nombre)}</b> se arma sola al elegir la sociedad arriba, y el plan de cuentas se trae solo de Shares. Solo hace falta revisar el año del ejercicio si Shares tiene otro (igual lo avisa y se corrige solo en el primer envío).</p>
-      ${e ? `<div class="tabla-wrap"><table><thead><tr><th>Sociedad</th><th>Año</th><th>Ejercicio</th><th class="num">Cuentas</th><th></th></tr></thead><tbody><tr><td><b>${esc(e.razon_social)}</b><small class="sub-celda">${esc(paisDeSoc({ sigla: e.cuit }))}</small></td><td class="mono">${esc(e.periodo_contable || '—')}</td>
-        <td class="mono">${e.pdesde && e.phasta ? `${fmtF(e.pdesde)} al ${fmtF(e.phasta)}` : '<span class="muted">según Shares</span>'}</td><td class="num">${e.cuentas || '<span class="muted">trayendo…</span>'}</td><td class="acciones"><button class="btn btn-chico" data-ed="${e.cuit}">Editar ejercicio</button></td></tr></tbody></table></div>` : '<p class="muted">Armando la empresa…</p>'}`;
+    el.innerHTML = `<p class="muted">La empresa de <b>${esc(socActual().nombre)}</b> es la de la sociedad elegida arriba: no hay que elegir ni agregar nada. Solo hace falta revisar el año del ejercicio si Shares tiene otro (igual lo avisa y se corrige solo en el primer envío).</p>
+      ${e ? `<div class="tabla-wrap"><table><thead><tr><th>Sociedad</th><th>Año</th><th>Ejercicio</th><th class="num">Cuentas</th><th></th></tr></thead><tbody><tr><td><b>${esc(e.razon_social)}</b><small class="sub-celda">${afuera ? esc(paisDeSoc({ sigla: e.cuit })) : 'Argentina · CUIT ' + fmtCuit(e.cuit)}</small></td><td class="mono">${esc(e.periodo_contable || '—')}</td>
+        <td class="mono">${e.pdesde && e.phasta ? `${fmtF(e.pdesde)} al ${fmtF(e.phasta)}` : '<span class="muted">según Shares</span>'}</td><td class="num">${e.cuentas || '<span class="muted">—</span>'}</td><td class="acciones"><button class="btn btn-chico" data-ed="${e.cuit}">Editar ejercicio</button></td></tr></tbody></table></div>` : '<p class="muted">Armando la empresa…</p>'}`;
     const b = $('[data-ed]', el);
     if (b) b.onclick = () => form({ ...e });
     return;
@@ -1569,11 +1570,14 @@ async function adminCuentas(el) {
     const motivo = { sin_legajo: 'Shares devolvió el catálogo, pero no encontré un campo con el <b>legajo</b> de la cuenta (el número de hasta 3 dígitos que piden los asientos: 7, 6, 498…).',
       legajo_largo: `El campo <b>${esc(r.campo)}</b> trae códigos de más de 3 dígitos: es el código de concepto que usa facturas (ej. 113014), no el legajo que piden los asientos.`,
       legajo_vacio: `El campo <b>${esc(r.campo)}</b> viene vacío.` }[r.motivo] || 'No se pudo armar el plan.';
-    modal(`<h2>No pude armar el plan desde Shares</h2><p>${motivo}</p>
-      <p class="small muted">Shares devolvió ${r.total} cuentas con estos campos. Si alguno es el legajo, elegilo y lo intento de nuevo. Si no, mandale esta pantalla a Juan/Claudio o pedile a Shares el plan con legajo en Excel.</p>
-      <div class="campo"><label>Campo con el legajo</label><select id="tc-campo">${r.claves.map(k => `<option>${esc(k)}</option>`).join('')}</select></div>
-      <details><summary class="small">Cómo vienen las primeras cuentas</summary><pre class="mono small" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(r.ejemplos, null, 2))}</pre></details>
-      <div class="acciones" style="justify-content:flex-end;margin-top:14px"><button class="btn" data-cerrar>Cerrar</button><button class="btn btn-negro" id="tc-ok">Usar ese campo</button></div>`, {
+    modal(`<h2>Shares todavía no da el plan con legajo</h2>
+      <p>Los asientos usan el <b>legajo</b> de cada cuenta (hasta 3 dígitos). Shares hoy solo entrega por sistema el catálogo de facturas, que trae otro código (ej. 113014). Ya se lo pedimos.</p>
+      <p><b>No frena nada:</b> sin plan cargado, los asientos se envían igual y Shares controla las cuentas al recibirlos. Si querés que la app las controle antes, exportá de Shares el <b>Plan de Cuentas</b> (PlanCta) y subilo con <b>Importar Excel</b>.</p>
+      <details><summary class="small">Detalle técnico (${r.total} cuentas recibidas)</summary><p class="small muted">${motivo}</p>
+        <div class="campo"><label>Campo con el legajo</label><select id="tc-campo">${r.claves.map(k => `<option>${esc(k)}</option>`).join('')}</select></div>
+        <pre class="mono small" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(r.ejemplos, null, 2))}</pre>
+        <button class="btn btn-chico" id="tc-ok">Probar con ese campo</button></details>
+      <div class="acciones" style="justify-content:flex-end;margin-top:14px"><button class="btn btn-negro" data-cerrar>Entendido</button></div>`, {
       ancho: true,
       alMontar: (m, cerrar) => {
         $('[data-cerrar]', m).onclick = cerrar;
