@@ -2028,7 +2028,7 @@ function selectorSoc() {
   return `<div class="soc-sel" id="soc-sel"><button type="button" class="soc-btn" aria-haspopup="listbox" aria-expanded="false" title="Sociedad con la que trabajás">
       <span class="soc-ic">${act.sigla === 'ARGENTINA' ? ICO_SOC.store : ICO_SOC.building}</span><span class="soc-nom">${esc(act.nombre)}</span><span class="soc-ch">${ICO_SOC.chev}</span></button>
     <div class="soc-pan" role="listbox" hidden>${grupos.map(g => `<div class="soc-g">${esc(g.g)}</div>${g.items.map(s => `<button type="button" class="soc-op ${s.sigla === S.soc ? 'sel' : ''}" role="option" aria-selected="${s.sigla === S.soc}" data-soc="${esc(s.sigla)}">
-        <span class="soc-av">${s.sigla === 'ARGENTINA' ? ICO_SOC.store : ICO_SOC.building}</span><span class="soc-t">${esc(s.nombre)}<small>${s.sigla === 'ARGENTINA' ? 'Todas las empresas de Argentina' : esc(paisDeSoc(s))}</small></span><span class="soc-ok">${ICO_SOC.check}</span></button>`).join('')}`).join('')}</div></div>`;
+        <span class="soc-av">${s.sigla === 'ARGENTINA' ? ICO_SOC.store : ICO_SOC.building}</span><span class="soc-t">${esc(s.nombre)}${s.sigla === 'ARGENTINA' ? '' : `<small>${esc(paisDeSoc(s))}</small>`}</span><span class="soc-ok">${ICO_SOC.check}</span></button>`).join('')}`).join('')}</div></div>`;
 }
 function elegirSoc(sigla) {
   S.soc = sigla; S.empresas = null; S.cnt = null;
