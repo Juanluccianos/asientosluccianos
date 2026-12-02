@@ -1904,6 +1904,11 @@ function bienvenida(forzar = false) {
     d.querySelector('button').onclick = (e) => actualizar(e.currentTarget);
     document.body.appendChild(d);
   }
+  // El botón de actualizar de arriba también trae la versión nueva si la hay (nadie tiene que saber Ctrl+F5)
+  document.addEventListener('click', (e) => {
+    const b = e.target && e.target.closest && e.target.closest('#b-actualizar, #v-refrescar');
+    if (b) hayNueva().then(n => { if (n) actualizar(document.createElement('button')); }).catch(() => null);
+  }, true);
   const revisar = () => { if (!mostrado && navigator.onLine !== false) hayNueva().then(n => { if (n) mostrar(); }).catch(() => null); };
   setTimeout(revisar, 4000);
   setInterval(revisar, 5 * 60e3);
