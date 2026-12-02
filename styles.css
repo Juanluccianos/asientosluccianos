@@ -884,3 +884,16 @@ tfoot td { border-top: 1px solid var(--line-strong); background: var(--surface-2
 .soc-ok svg.i { width: 16px; height: 16px; display: block; }
 .soc-op.sel .soc-ok { visibility: visible; }
 @media (max-width: 860px) { .soc-btn { max-width: 150px; padding-right: 8px; } .soc-pan { position: fixed; left: 12px; right: 12px; top: calc(var(--top-h, 60px) + env(safe-area-inset-top, 0px) + 6px); width: auto; } }
+
+/* ---------- Encabezados fijos en listas largas (2026-12-02) ----------
+   Compu: el encabezado queda pegado debajo de la barra de arriba mientras bajás.
+   Celu: la tabla larga se desplaza dentro de su recuadro (para poder moverla de costado) y el encabezado queda arriba. */
+@media (min-width: 861px) {
+  .tabla-wrap:not(.tabla-scroll):not([style*="max-height"]) > table > thead th { position: sticky; top: var(--top-h); z-index: 3; box-shadow: inset 0 -1px 0 var(--line); }
+  .modal-box .tabla-wrap > table > thead th, dialog .tabla-wrap > table > thead th { top: 0; }
+  .tarea, .cat-panel, .nf-lista { overflow: clip; }
+}
+@media (max-width: 860px) {
+  .tabla-wrap:not(.tabla-scroll):has(> table > tbody > tr:nth-child(13)) { max-height: 72dvh; overflow: auto; overscroll-behavior: contain; }
+  .tabla-wrap:not(.tabla-scroll):has(> table > tbody > tr:nth-child(13)) > table > thead th { position: sticky; top: 0; z-index: 3; box-shadow: inset 0 -1px 0 var(--line); }
+}
