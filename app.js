@@ -90,7 +90,9 @@ let redibujoPendiente = null;
 function ocupadoParaRedibujar() {
   const a = document.activeElement;
   if (a && a.matches && a.matches('input, textarea, select, [contenteditable="true"]')) return true;
-  return !!document.querySelector('dialog[open], .modal-bg:not(.hidden), .modal.abierto, .hoja.abierta, .overlay.abierto, [aria-modal="true"]:not([hidden])');
+  // Solo cuenta una ventana que se esté viendo de verdad (la caja de la ventana existe siempre, adentro de un contenedor oculto)
+  return [...document.querySelectorAll('dialog[open], .modal-bg:not(.hidden), .modal.abierto, .hoja.abierta, .overlay.abierto, [aria-modal="true"]')]
+    .some(e => !e.closest('[hidden]') && e.getClientRects().length > 0);
 }
 function redibujoSuave(dibujar) {
   clearTimeout(redibujoPendiente);
