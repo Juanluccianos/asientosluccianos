@@ -688,6 +688,10 @@ function parsearBloques(hojas) {
       info.renglones_cero += cur.renglones.length - conImporte.length;
       cur.renglones = conImporte;
       if (cur.pasado) info.pasados++;
+      // 1.4.5: a Shares va el TÍTULO del bloque (ej. "PAYMENTECH FEES 10-26") como observaciones; el texto de abajo
+      // del bloque es una nota interna (queda en la app, no se manda). Sin título (o si el título es el banco), va la nota.
+      const nota = cur.observaciones;
+      if (cur.titulo && !/^banco\b/i.test(cur.titulo)) { cur.observaciones = cur.titulo; cur.nota = nota && nota !== cur.titulo ? nota : null; info.obs_titulo = (info.obs_titulo || 0) + 1; }
       out.push(cur); n++; cur = null;
     };
     filas.forEach((row, i) => {
@@ -698,7 +702,7 @@ function parsearBloques(hojas) {
         cerrar();
         const f = fechaCelda(B);
         cur = { ref: `${hoja.slice(0, 40)} f${fila}`, fila, hoja, fecha: f?.iso || null, fecha_raw: f && !f.iso ? f.raw : null,
-          observaciones: null, renglones: [], totales: false, pasado: /pasad/i.test(tE), marca: tE || null,
+          observaciones: null, nota: null, titulo: concepto || banco || null, renglones: [], totales: false, pasado: /pasad/i.test(tE), marca: tE || null,
           origen: [hoja, banco, concepto].filter(Boolean).join(' · ') };
         return;
       }
@@ -728,6 +732,7 @@ function parsearBloques(hojas) {
   if (!out.length) throw new Error('No encontré asientos con importes en el archivo.');
   const avisos = [];
   if (info.vacios) avisos.push(`Ignoré ${info.vacios} bloque${info.vacios > 1 ? 's' : ''} sin importes (modelos sin completar, por ejemplo con la fecha vacía y todo en cero).`);
+  if (info.obs_titulo) avisos.push('A Shares va el título de cada bloque como observaciones (por ejemplo “ADP PAYROLL FEES”). El texto de abajo de cada bloque queda como nota interna en la app y no se manda.');
   if (info.renglones_cero) avisos.push(`Saqué ${info.renglones_cero} ${info.renglones_cero > 1 ? 'renglones' : 'renglón'} con importe cero dentro de asientos que sí tienen importes (por ejemplo, un sindicato que este mes no se pagó).`);
   return { formato: 'bloques', asientos: out.map(a => ({ ...a, fecha: a.fecha || a.fecha_raw || null })), avisos, info };
 }
@@ -1297,8 +1302,8 @@ function pintarAsiento(el, d) {
         <div class="panel-titulo"><h2>Renglones</h2><span class="ayuda">${d.hay_plan ? '' : 'Sin plan de cuentas cargado: las cuentas las controla Shares'}</span></div>
         ${editable ? `<div class="seccion"><div class="fila">
           <div class="campo"><label for="a-f">Fecha</label><input type="date" id="a-f" value="${esc(a.fecha || '')}"></div>
-          <div class="campo" style="grid-column:span 2"><label for="a-o">Observaciones <span class="muted" id="a-oc"></span></label><input id="a-o" value="${esc(a.observaciones || '')}" maxlength="250"></div>
-        </div></div>` : `<div class="seccion"><dl class="kv"><dt>Fecha</dt><dd>${fmtF(a.fecha)}</dd><dt>Observaciones</dt><dd style="font-family:var(--sans)">${esc(a.observaciones || '—')}</dd></dl></div>`}
+          <div class="campo" style="grid-column:span 2"><label for="a-o">Observaciones (lo que va a Shares) <span class="muted" id="a-oc"></span></label><input id="a-o" value="${esc(a.observaciones || '')}" maxlength="250">${a.nota ? `<p class="ayuda">Nota del Excel (no va a Shares): ${esc(a.nota)}</p>` : ''}</div>
+        </div></div>` : `<div class="seccion"><dl class="kv"><dt>Fecha</dt><dd>${fmtF(a.fecha)}</dd><dt>Observaciones</dt><dd style="font-family:var(--sans)">${esc(a.observaciones || '—')}</dd>${a.nota ? `<dt>Nota del Excel</dt><dd style="font-family:var(--sans)">${esc(a.nota)} <span class="muted small">(no va a Shares)</span></dd>` : ''}</dl></div>`}
         <div class="tabla-wrap"><table class="sin-orden"><thead><tr><th>Cuenta</th><th class="num">Debe</th><th class="num">Haber</th>${editable ? '<th></th>' : ''}</tr></thead>
           <tbody id="ren">${d.renglones.map(filaR).join('')}</tbody>
           <tfoot><tr><td><b>Totales</b> <span id="dif" class="small"></span></td><td class="num mono"><b id="t-d">${fmtNum.format(totD / 100)}</b></td><td class="num mono"><b id="t-h">${fmtNum.format(totH / 100)}</b></td>${editable ? '<td></td>' : ''}</tr></tfoot></table></div>
