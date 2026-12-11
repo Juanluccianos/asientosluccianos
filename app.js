@@ -670,7 +670,8 @@ function parsearAsientos(filas) {
 //  Columnas fijas: A cuenta, B detalle, C debe, D haber; la fecha va en B y la marca de "pasado" en E.
 // ---------------------------------------------------------------------------
 const esFilaFecha = (row) => /^fecha\b/.test(sinAcentos(row[0]));
-const esFilaTitulos = (row) => /^(cod(igo)?\.?\s*(de\s*)?cuenta|cuenta)$/.test(sinAcentos(row[0]));
+// 2026-12-11: también "Legajo", "Código", "Cta." (el Excel de Weston usa "Legajo | Detalle | Debe | Haber")
+const esFilaTitulos = (row) => /^(cod(igo)?\.?\s*(de\s*)?(la\s*)?cuenta|cuenta|cta\.?|legajo|codigo|cod\.?|n[°ºo]?\s*(de\s*)?cuenta)$/.test(sinAcentos(row[0]));
 function esFormatoBloques(hojas) {
   return hojas.some(h => h.filas.some((f, i) => esFilaFecha(f) && h.filas.slice(i + 1, i + 3).some(esFilaTitulos)));
 }
@@ -1413,9 +1414,10 @@ async function vistaLote(el, id) {
   const L = d.lote, as = d.asientos;
   const cnt = (f) => as.filter(f).length;
   const enviables = as.filter(a => ['pendiente', 'error'].includes(a.estado));
+  const descartables = cnt(a => ['pendiente', 'observado', 'error'].includes(a.estado));   // 1.9.1
   el.innerHTML = `<div class="encabezado"><div><a class="btn btn-ghost btn-chico" href="#/lotes">${ICO.back}Archivos subidos</a>
       <h1 style="margin-top:6px">${esc(L.archivo_nombre || 'Excel')}</h1><p>${esc(L.empresa || fmtCuit(L.cuit_empresa))} · subido el ${fmtFH(L.creado_at)} por ${esc(L.creado_por || '')}</p></div>
-    <div class="acciones"><button class="btn" id="b-exp">${ICO.download}Descargar Excel con resultados</button>${enviables.length ? `<a class="btn btn-acento" href="#/enviar">${ICO.send}Enviar a Shares</a>` : ''}</div></div>
+    <div class="acciones"><button class="btn" id="b-exp">${ICO.download}Descargar Excel con resultados</button>${descartables && puede('carga') ? `<button class="btn btn-rojo" id="b-desc-lote">${ICO.x}Descartar los ${descartables} sin mandar</button>` : ''}${enviables.length ? `<a class="btn btn-acento" href="#/enviar">${ICO.send}Enviar a Shares</a>` : ''}</div></div>
     <div class="kpis">
       ${kpi('Asientos', as.length, $$m(as.filter(a => a.estado !== 'descartado').reduce((s, a) => s + (a.total || 0), 0)))}
       ${kpi('Cargados en Shares', cnt(a => a.estado === 'cargado'), '', { clase: cnt(a => a.estado === 'cargado') ? 'ok' : '' })}
@@ -1425,6 +1427,11 @@ async function vistaLote(el, id) {
     <div class="panel"><div class="tabla-wrap"><table><thead>${encabezadoAsientos({ empresa: false })}</thead>
     <tbody>${as.map(a => filaAsiento(a, { empresa: false })).join('')}</tbody></table></div></div>`;
   conectarFilas(el);
+  $('#b-desc-lote')?.addEventListener('click', async () => {
+    const m = await pedirTexto({ titulo: `Descartar ${descartables} asiento${descartables > 1 ? 's' : ''}`, ayuda: 'Se descartan todos los de este archivo que todavía no se mandaron a Shares (los cargados o en cola no se tocan). Quedan en el historial y se pueden reabrir.', etiqueta: 'Motivo', boton: 'Descartar' });
+    if (!m) return;
+    conBoton($('#b-desc-lote'), async () => { const r = await api(`/api/lotes/${id}/descartar`, { method: 'POST', body: { motivo: m } }); toast(`${r.descartados} descartado${r.descartados === 1 ? '' : 's'}`); router(); });
+  });
   $('#b-exp').onclick = () => {
     const filas = [['Asiento', 'Origen', 'Fila Excel', 'Fecha', 'Cuenta', 'Denominación', 'Debe', 'Haber', 'Observaciones', 'Estado', 'N° asiento Shares', 'ID app', 'Mensaje']];
     for (const a of as) for (const [i, r] of a.renglones_detalle.entries()) {
