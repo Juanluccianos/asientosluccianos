@@ -813,6 +813,8 @@ const RUTAS = [
   { re: /^#\/asientos$/, v: vistaAsientos, nav: 'asientos', miga: 'Trabajo / <b>Asientos</b>' },
   { re: /^#\/asiento\/(\d+)$/, v: vistaAsiento, nav: 'asientos', miga: 'Trabajo / Asientos / <b>Asiento</b>' },
   { re: /^#\/lotes$/, v: vistaLotes, nav: 'lotes', miga: 'Trabajo / <b>Archivos subidos</b>' },
+  { re: /^#\/tarjetas$/, v: vistaTarjetas, nav: 'tarjetas', miga: 'Trabajo / <b>Tarjetas</b>' },
+  { re: /^#\/tarjeta\/(\d+)$/, v: vistaTarjeta, nav: 'tarjetas', miga: 'Trabajo / Tarjetas / <b>Resumen</b>' },
   { re: /^#\/lote\/(\d+)$/, v: vistaLote, nav: 'lotes', miga: 'Trabajo / Archivos subidos / <b>Archivo</b>' },
   { re: /^#\/admin$/, v: vistaAdmin, nav: 'admin', miga: 'Datos / <b>Configuración</b>' },
   { re: /^#\/guia$/, v: vistaGuia, nav: 'guia', miga: '<b>Guía de uso</b>' },
@@ -840,6 +842,7 @@ function shell(ruta) {
         ${it('enviar', 'send', 'Enviar a Shares', '<span class="cnt hot" data-cnt="enviar"></span>')}
         ${it('asientos', 'table', 'Asientos', '<span class="cnt hot" data-cnt="dudosos"></span>')}
         ${it('lotes', 'layers', 'Archivos subidos')}
+        ${it('tarjetas', 'coin', 'Tarjetas')}
         ${puede('admin') ? `<div class="grp-t">Datos</div>${it('admin', 'gear', 'Configuración')}` : ''}
         <div class="grp-t">Ayuda</div>
         ${it('guia', 'book', 'Guía de uso')}
@@ -860,6 +863,7 @@ function shell(ruta) {
       <a href="#/enviar" class="${a === 'enviar' ? 'activo' : ''}">${ICO.send}Enviar<span class="cnt hot" data-cnt="enviar"></span></a>
       <a href="#/asientos" class="${a === 'asientos' ? 'activo' : ''}">${ICO.table}Asientos<span class="cnt hot" data-cnt="dudosos"></span></a>
       <a href="#/lotes" class="${a === 'lotes' ? 'activo' : ''}">${ICO.layers}Archivos</a>
+      <a href="#/tarjetas" class="${a === 'tarjetas' ? 'activo' : ''}">${ICO.coin}Tarjetas</a>
     </nav>`;
 }
 
@@ -1407,6 +1411,84 @@ function pintarAsiento(el, d) {
 // ---------------------------------------------------------------------------
 //  Archivos subidos (lotes)
 // ---------------------------------------------------------------------------
+// =============================================================================
+//  1.5.0: Tarjetas. Los consumos que Dani marcó "va por asiento" en Gastos, por resumen: Cata revisa
+//  (tipo de cambio, cuentas, importes) y lo manda a Shares como un asiento por resumen.
+// =============================================================================
+const tituloTarjeta = (x) => [x.banco, x.tarjeta].filter(Boolean).join(' · ') || 'Resumen #' + x.id;
+function badgeTarjeta(x) {
+  const a = x.asiento;
+  if (a?.estado === 'cargado') return `<span class="badge b-cargado">En Shares${a.shares_numero ? ' · N° ' + a.shares_numero : ''}</span>`;
+  if (a && ['en_cola', 'enviando'].includes(a.estado)) return '<span class="badge b-en_cola">En la cola</span>';
+  if (a?.estado === 'error') return '<span class="badge b-error">Rechazado por Shares</span>';
+  return '<span class="badge b-pendiente">Para revisar</span>';
+}
+async function vistaTarjetas(el) {
+  const r = await api('/api/tarjetas');
+  const pend = r.resumenes.filter(x => x.asiento?.estado !== 'cargado'), hechos = r.resumenes.filter(x => x.asiento?.estado === 'cargado');
+  const fila = (x) => `<a class="tj-fila" href="#/tarjeta/${x.id}">
+      <span class="tj-t"><b>${esc(tituloTarjeta(x))}</b><small>cierre ${fmtF(x.fecha_cierre)} · ${x.n} consumo(s) por asiento${x.sin_cuenta ? ` · <span class="txt-neg">${x.sin_cuenta} sin cuenta</span>` : ''}</small></span>
+      <span class="tj-m"><b>${$$m(x.pesos)}</b>${x.otras ? `<small>+ USD ${fmtNum.format(x.otras)}</small>` : ''}</span>
+      <span class="tj-e">${badgeTarjeta(x)}</span><span class="tj-ir" aria-hidden="true">›</span></a>`;
+  el.innerHTML = `<div class="encabezado"><div><h1>Tarjetas</h1><p>Los consumos de las tarjetas que no tienen ticket y van por asiento. Los clasifica Dani en la app de Gastos y aparecen acá cuando cierra el resumen. Revisá el tipo de cambio, las cuentas y los importes, y mandá un asiento por resumen.</p></div></div>
+    ${pend.length ? `<div class="panel tj-lista">${pend.map(fila).join('')}</div>` : '<div class="panel vacio"><span class="grande">No hay resúmenes para revisar</span>Cuando Dani cierre un resumen en Gastos, aparece acá.</div>'}
+    ${hechos.length ? `<h3 class="sub-t" style="margin-top:22px">Ya en Shares</h3><div class="panel tj-lista">${hechos.map(fila).join('')}</div>` : ''}`;
+}
+async function vistaTarjeta(el, id) {
+  let d = await api('/api/tarjetas/' + id);
+  const pintar = () => {
+    const R = d.resumen, ed = d.editable && puede('carga');
+    const hayUsd = d.lineas.some(x => x.moneda !== 'ARS' && x.moneda !== 'EUR'), hayEur = d.lineas.some(x => x.moneda === 'EUR');
+    const nom = (c) => d.plan.find(p => String(p.codigo) === String(c))?.denominacion || '';
+    const est = d.asiento ? badgeTarjeta({ asiento: d.asiento }) : '<span class="badge b-pendiente">Para revisar</span>';
+    el.innerHTML = `<div class="encabezado"><div><div class="acciones" style="margin-bottom:6px"><a class="btn btn-ghost btn-chico" href="#/tarjetas">${ICO.back}Tarjetas</a></div>
+        <h1>${esc(tituloTarjeta(R))}</h1><p>Cierre ${fmtF(R.fecha_cierre)}${R.fecha_vencimiento ? ` · vence ${fmtF(R.fecha_vencimiento)}` : ''} · ${est}${d.asiento ? ` · <a href="#/asiento/${d.asiento.id}">asiento #${d.asiento.id}</a>` : ''}</p></div>
+        ${ed ? `<div class="acciones"><button class="btn btn-acento" id="tj-mandar" ${d.faltas.length ? 'disabled' : ''}>${ICO.send}Mandar a Shares</button></div>` : ''}</div>
+      ${d.asiento?.mensaje ? `<div class="panel panel-pad aviso-err">${ICO.alert} ${esc(d.asiento.mensaje)}</div>` : ''}
+      ${d.faltas.length && ed ? `<div class="panel panel-pad aviso-faltas">${ICO.info}<div><b>Antes de mandarlo:</b><ul>${d.faltas.map(f => `<li>${esc(f)}</li>`).join('')}</ul></div></div>` : ''}
+      <datalist id="dl-tj">${d.plan.filter(c => c.imputable).map(c => `<option value="${c.codigo}">${esc(c.denominacion)}</option>`).join('')}</datalist>
+      <section class="panel"><div class="panel-titulo"><h2>Datos del asiento</h2></div><div class="panel-pad tj-datos">
+        <div class="campo"><label>Fecha</label><input type="date" id="tj-fecha" value="${esc(d.fecha || '')}" ${ed ? '' : 'disabled'}></div>
+        <div class="campo tj-obs"><label>Concepto (va a Shares)</label><input id="tj-obs" maxlength="70" value="${esc(d.observaciones || '')}" ${ed ? '' : 'disabled'}></div>
+        ${hayUsd ? `<div class="campo"><label>TC dólar</label><input id="tj-tc" inputmode="decimal" class="num" value="${d.tc ?? ''}" placeholder="Ej.: 1512,50" ${ed ? '' : 'disabled'}></div>` : ''}
+        ${hayEur ? `<div class="campo"><label>TC euro</label><input id="tj-tce" inputmode="decimal" class="num" value="${d.tc_eur ?? ''}" ${ed ? '' : 'disabled'}></div>` : ''}
+        <div class="campo"><label>Cuenta del haber (tarjeta a pagar)</label><input id="tj-haber" class="mono" list="dl-tj" value="${esc(d.cuenta_haber ?? '')}" ${ed ? '' : 'disabled'}><div class="ayuda">${esc(nom(d.cuenta_haber))}</div></div>
+      </div></section>
+      <section class="panel"><div class="panel-titulo"><h2>Consumos por asiento</h2><span class="muted small">${d.lineas.length} · lo que escribió Dani está en gris</span></div>
+        <div class="tabla-wrap"><table><thead><tr><th>Fecha</th><th>Consumo</th><th class="num">Importe</th><th class="num">En pesos</th><th>Cuenta contable</th><th>Va</th></tr></thead><tbody>
+        ${d.lineas.map(x => `<tr class="${x.excluido ? 'tj-fuera' : ''}"><td class="mono">${fmtF(x.fecha)}</td>
+          <td><b>${esc(x.descripcion)}</b>${x.cuota ? `<small class="sub-celda">cuota ${esc(x.cuota)}</small>` : ''}${x.obs ? `<small class="sub-celda tj-dani">“${esc(x.obs)}”</small>` : ''}${x.cuenta_gastos ? `<small class="sub-celda muted">Dani: ${esc(x.cuenta_gastos)}</small>` : x.tipo === 'cargo' ? '<small class="sub-celda muted">Cargo del banco</small>' : '<small class="sub-celda txt-neg">Dani no eligió cuenta</small>'}</td>
+          <td class="num">${x.moneda === 'ARS' ? $$m(x.importe) : esc(x.moneda) + ' ' + fmtNum.format(x.importe)}</td>
+          <td class="num"><input class="num tj-imp" data-imp="${x.id}" inputmode="decimal" value="${x.importe_pesos != null ? fmtNum.format(x.importe_pesos) : ''}" placeholder="${x.moneda === 'ARS' ? '' : 'falta TC'}" ${ed && !x.excluido ? '' : 'disabled'}>${x.editado_importe ? '<small class="sub-celda">cambiado</small>' : ''}</td>
+          <td><input class="mono tj-cta" data-cta="${x.id}" list="dl-tj" value="${esc(x.cuenta_contable ?? '')}" ${ed && !x.excluido ? '' : 'disabled'}><small class="sub-celda">${esc(nom(x.cuenta_contable)) || (x.cuenta_contable ? '<span class="txt-neg">no está en el plan</span>' : '')}</small></td>
+          <td><input type="checkbox" data-va="${x.id}" ${x.excluido ? '' : 'checked'} ${ed ? '' : 'disabled'} aria-label="Incluir en el asiento"></td></tr>`).join('')}
+        </tbody></table></div></section>
+      <section class="panel"><div class="panel-titulo"><h2>Así queda el asiento</h2></div><div class="tabla-wrap"><table class="no-tarjeta"><thead><tr><th>Cuenta</th><th class="num">Debe</th><th class="num">Haber</th></tr></thead><tbody>
+        ${d.renglones.map(x => `<tr><td><b class="mono">${x.codigo_cuenta}</b> ${esc(x.denominacion || '')}</td><td class="num">${x.debe ? fmtNum.format(x.debe) : ''}</td><td class="num">${x.haber ? fmtNum.format(x.haber) : ''}</td></tr>`).join('') || '<tr><td colspan="3" class="vacio">Faltan cuentas o importes.</td></tr>'}
+        </tbody><tfoot><tr><td>Total</td><td class="num"><b>${fmtNum.format(d.renglones.reduce((a, x) => a + x.debe, 0))}</b></td><td class="num"><b>${fmtNum.format(d.renglones.reduce((a, x) => a + x.haber, 0))}</b></td></tr></tfoot></table></div></section>`;
+    if (!ed) return;
+    const guardar = (body) => api('/api/tarjetas/' + id, { method: 'PUT', body }).then(n => { d = n; pintar(); }).catch(e => toast(e.message, true));
+    const monto = (v) => { const t = String(v || '').trim(); return t === '' ? null : montoCelda(t); };
+    $('#tj-fecha').onchange = (e) => guardar({ fecha: e.target.value });
+    $('#tj-obs').onchange = (e) => guardar({ observaciones: e.target.value });
+    if ($('#tj-tc')) $('#tj-tc').onchange = (e) => guardar({ tc: monto(e.target.value) });
+    if ($('#tj-tce')) $('#tj-tce').onchange = (e) => guardar({ tc_eur: monto(e.target.value) });
+    $('#tj-haber').onchange = (e) => guardar({ cuenta_haber: e.target.value.trim() || null });
+    $$('[data-cta]').forEach(i => i.onchange = () => guardar({ lineas: { [i.dataset.cta]: { cuenta: i.value.trim() || null } } }));
+    $$('[data-imp]').forEach(i => i.onchange = () => guardar({ lineas: { [i.dataset.imp]: { importe: monto(i.value) } } }));
+    $$('[data-va]').forEach(i => i.onchange = () => guardar({ lineas: { [i.dataset.va]: { excluir: !i.checked } } }));
+    const bm = $('#tj-mandar');
+    if (bm) bm.onclick = () => conBoton(bm, async () => {
+      const tot = d.renglones.reduce((a, x) => a + x.debe, 0);
+      if (!await confirmar(`Se manda a Shares un asiento de ${$$m(tot)} con ${d.renglones.length} renglones, fecha ${fmtF(d.fecha)}: “${d.observaciones}”.`, { boton: 'Mandar a Shares' })) return;
+      const n = await api(`/api/tarjetas/${id}/mandar`, { method: 'POST' });
+      d = n; pintar();
+      toast(n.envio?.encolados?.length ? 'En la cola: se manda a Shares en unos segundos' : (n.envio?.rechazados?.[0]?.message || 'Quedó listo en Asientos'), !n.envio?.encolados?.length);
+    });
+  };
+  pintar();
+}
+
 async function vistaLotes(el) {
   const r = await api('/api/lotes');
   el.innerHTML = `<div class="encabezado"><div><h1>Archivos subidos</h1><p>Cada Excel importado, con el avance de sus asientos. Desde cada uno se descarga el Excel con el número que asignó Shares.</p></div>
