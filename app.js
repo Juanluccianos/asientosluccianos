@@ -733,7 +733,7 @@ function parsearBloques(hojas) {
   if (!out.length) throw new Error('No encontré asientos con importes en el archivo.');
   const avisos = [];
   if (info.vacios) avisos.push(`Ignoré ${info.vacios} bloque${info.vacios > 1 ? 's' : ''} sin importes (modelos sin completar, por ejemplo con la fecha vacía y todo en cero).`);
-  if (info.obs_titulo) avisos.push('A Shares va el título de cada bloque como observaciones (por ejemplo “ADP PAYROLL FEES”). El texto de abajo de cada bloque queda como nota interna en la app y no se manda.');
+  if (info.obs_titulo) avisos.push('A Shares va el título de cada bloque como observaciones (por ejemplo “ADP PAYROLL FEES”). El texto de abajo de cada bloque queda como nota interna en la app y no se envía.');
   if (info.renglones_cero) avisos.push(`Saqué ${info.renglones_cero} ${info.renglones_cero > 1 ? 'renglones' : 'renglón'} con importe cero dentro de asientos que sí tienen importes (por ejemplo, un sindicato que este mes no se pagó).`);
   return { formato: 'bloques', asientos: out.map(a => ({ ...a, fecha: a.fecha || a.fecha_raw || null })), avisos, info };
 }
@@ -988,7 +988,7 @@ async function montarPanelCola(el, alTerminar) {
     caja.innerHTML = `<div class="panel panel-pad cola ${activas ? 'activa' : ''}">
       <div class="cola-top">${activas && !c.pausa_hasta ? '<span class="cargando"></span>' : (c.pausa_hasta || c.dudosos ? ICO.alert : ICO.check)}
         <div><b>${c.pausa_hasta && activas ? `Envío en pausa: ${activas} en cola` : activas ? `Enviando a Shares en segundo plano: ${activas} en cola` : 'Cola vacía: no hay asientos pendientes de envío'}</b>
-        <div class="small muted">${(c.pausa_hasta ? `${esc(c.pausa_motivo || 'Shares limitó las solicitudes')}: el envío se reanuda solo a las ${esc(c.pausa_hasta)}. No se pierde nada.` : activas ? 'Se envían de a uno, en orden de fecha. Podés seguir trabajando o cerrar la pestaña.' : 'Últimas 6 horas')}${dudTxt}${rec.length ? ` · ${ok} cargados${mal.length ? ` · <b>${mal.length} con problemas</b>` : ''}` : ''}</div></div></div>
+        <div class="small muted">${(c.pausa_hasta ? `${esc(c.pausa_motivo || 'Shares limitó las solicitudes')}: el envío se reanuda automáticamente a las ${esc(c.pausa_hasta)}. No se pierde nada.` : activas ? 'Se envían de a uno, en orden de fecha. Podés seguir trabajando o cerrar la pestaña.' : 'Últimas 6 horas')}${dudTxt}${rec.length ? ` · ${ok} cargados${mal.length ? ` · <b>${mal.length} con problemas</b>` : ''}` : ''}</div></div></div>
       ${mal.length ? `<details class="cola-err"><summary>Ver los que tuvieron problemas</summary><table><tbody>${mal.slice(0, 30).map(x => `<tr><td class="mono"><a href="#/asiento/${x.id}">${esc(x.ref || '#' + x.id)}</a></td><td>${badgeEstado(x.estado)}</td><td class="small">${esc(x.message || '')}</td></tr>`).join('')}</tbody></table></details>` : ''}
     </div>`;
     const d = $('[data-ir-dudosos]', caja); if (d) d.onclick = () => sessionStorage.setItem('asientos_grupo', 'dudoso');
@@ -1027,7 +1027,7 @@ async function vistaInicio(el) {
     ${!t.empresas ? `<div class="panel panel-pad" style="margin-bottom:16px"><h2 style="margin-bottom:6px">Falta configurar las empresas</h2><p class="muted" style="margin:0 0 12px">Para cargar asientos, cada sociedad necesita su CUIT y el año del ejercicio tal como está en Shares.${puede('admin') ? '' : ' Pedíselo a un administrador.'}</p>${puede('admin') ? `<a class="btn btn-negro" href="#/admin" data-tab="1">${ICO.gear}Cargar empresas</a>` : ''}</div>` : ''}
     ${n('dudoso') ? `<a class="panel panel-pad aviso-pagos" href="#/asientos" data-grupo="dudoso" style="border-color:var(--warn);box-shadow:0 0 0 3px var(--warn-bg)">${ICO.alert}<span><b>${n('dudoso')} asiento${n('dudoso') > 1 ? 's' : ''} dudoso${n('dudoso') > 1 ? 's' : ''}.</b> Salió el pedido hacia Shares y no llegó la respuesta. Hay que fijarse en el ERP si quedó registrado. El resto de los asientos se sigue enviando.</span>${ICO.arrow}</a>` : ''}
     ${t.tarjetas?.n ? `<a class="panel panel-pad aviso-pagos" href="#/tarjetas" style="border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft, var(--pos-bg))">${ICO.coin}<span><b>${t.tarjetas.n} resumen${t.tarjetas.n > 1 ? 'es' : ''} de tarjeta pendiente${t.tarjetas.n > 1 ? 's' : ''} de aprobación</b>: ${esc(t.tarjetas.resumenes.map(x => [x.banco, x.tarjeta].filter(Boolean).join(' ')).join(', '))}${t.tarjetas.n > t.tarjetas.resumenes.length ? '…' : ''}. Pendiente de revisión y envío a Shares.</span>${ICO.arrow}</a>` : ''}
-    ${t.tarjetas?.error ? `<div class="panel panel-pad small">No pude contar los resúmenes de tarjeta pendientes: <span class="mono">${esc(t.tarjetas.error)}</span>. Pasale este mensaje a Juan.</div>` : ''}
+    ${t.tarjetas?.error ? `<div class="panel panel-pad small">No pude contar los resúmenes de tarjeta pendientes: <span class="mono">${esc(t.tarjetas.error)}</span>. Informá este mensaje a contabilidad.</div>` : ''}
     <div class="kpis">
       ${kpi('Para enviar', enviar, enviar ? $$m((pe.pendiente?.monto || 0) + (pe.error?.monto || 0)) : 'Nada pendiente', { href: '#/enviar' })}
       ${kpi('Con errores', errores, errores ? 'Corregilos antes de enviar' : 'Sin errores', { href: '#/asientos', clase: errores ? 'alerta' : '' })}
@@ -1071,7 +1071,7 @@ async function vistaImportar(el) {
         <div class="campo"><label>Ejercicio en Shares</label><div id="imp-ej" class="mono" style="padding:9px 0"></div></div>
       </div>
       <label class="drop" id="drop" tabindex="0">${ICO.upload}<span>Arrastrá el Excel acá o tocá para elegirlo</span><small class="muted">.xlsx o .xls · un bloque por asiento (Fecha, renglones, Totales y observación) o una fila por renglón · lee todas las hojas</small><input type="file" id="f-xls" accept=".xlsx,.xls,.csv" hidden></label>
-    </div>` : `<div class="panel panel-pad"><h2 style="margin-bottom:6px">Falta la empresa de Argentina</h2><p class="muted">Se carga una sola vez: Configuración → Empresas → “Traer de la app de facturas”. El plan de cuentas se trae solo de Shares.</p></div>`}
+    </div>` : `<div class="panel panel-pad"><h2 style="margin-bottom:6px">Falta la empresa de Argentina</h2><p class="muted">Se carga una sola vez: Configuración → Empresas → “Traer de la app de facturas”. El plan de cuentas se trae automáticamente de Shares.</p></div>`}
     <div id="prev"></div>`;
   $('#b-modelo').onclick = descargarModelo;
   if (!emps.length) return;
@@ -1189,8 +1189,8 @@ async function vistaEnviar(el) {
   const tope = S.cfg.tope_por_envio;
   const aviso = !S.cfg.envio_habilitado
     ? `<div class="panel panel-pad aviso-pagos" style="border-color:var(--warn)">${ICO.alert}<span><b>El envío a Shares está apagado.</b> Los asientos se pueden importar y revisar, pero no se registran en Shares hasta que un administrador lo active en Configuración.</span>${puede('admin') ? `<a class="btn btn-chico" href="#/admin" data-tab="4">Configuración</a>` : ''}</div>`
-    : (tope ? `<div class="panel panel-pad aviso-pagos">${ICO.info}<span><b>Modo prueba: hasta ${tope} asiento${tope > 1 ? 's' : ''} por envío.</b> Mandá uno, buscalo en Shares y verificá que esté bien antes de ampliar el tope. Shares no controla duplicados.</span></div>` : '');
-  el.innerHTML = `<div class="encabezado"><div><h1>Enviar a Shares</h1><p>Asientos controlados y listos. Se mandan de a uno, en orden de fecha, y cada uno queda con el número que asigna Shares. Ninguno se envía dos veces.</p></div>
+    : (tope ? `<div class="panel panel-pad aviso-pagos">${ICO.info}<span><b>Modo prueba: hasta ${tope} asiento${tope > 1 ? 's' : ''} por envío.</b> Enviá uno, buscalo en Shares y verificá que esté bien antes de ampliar el tope. Shares no controla duplicados.</span></div>` : '');
+  el.innerHTML = `<div class="encabezado"><div><h1>Enviar a Shares</h1><p>Asientos controlados y listos. Se envían de a uno, en orden de fecha, y cada uno queda con el número que asigna Shares. Ninguno se envía dos veces.</p></div>
     <div class="acciones"><span class="muted" id="sel-info"></span><button class="btn btn-acento" id="b-env" disabled>${ICO.send}Aprobar y enviar</button></div></div>
     ${aviso}
     <div id="cola" style="margin-bottom:16px"></div>
@@ -1212,7 +1212,7 @@ async function vistaEnviar(el) {
   $('#b-env').onclick = () => conBoton($('#b-env'), async () => {
     const ids = $$('[data-sel]:checked').map(c => Number(c.dataset.sel));
     const dups = $$('[data-sel]:checked').filter(c => c.dataset.dup === '1').length;
-    if (!await confirmar(`¿Enviar ${ids.length} asiento${ids.length > 1 ? 's' : ''} a Shares?\n\nSe registran de verdad en el ERP y se mandan en segundo plano, de a uno.${dups ? `\n\n${dups} figura${dups > 1 ? 'n' : ''} igual a otro asiento: no se va${dups > 1 ? 'n' : ''} a enviar hasta que se acepte el duplicado.` : ''}`, { boton: 'Sí, enviar' })) return;
+    if (!await confirmar(`¿Enviar ${ids.length} asiento${ids.length > 1 ? 's' : ''} a Shares?\n\nSe registran de verdad en el ERP y se envían en segundo plano, de a uno.${dups ? `\n\n${dups} figura${dups > 1 ? 'n' : ''} igual a otro asiento: no se va${dups > 1 ? 'n' : ''} a enviar hasta que se acepte el duplicado.` : ''}`, { boton: 'Sí, enviar' })) return;
     const x = await api('/api/enviar', { method: 'POST', body: { ids } });
     S.cnt = null;
     toast(`${x.encolados.length} en cola para Shares${x.rechazados.length ? ` · ${x.rechazados.length} no se pudieron encolar` : ''}`, !x.encolados.length && !!x.rechazados.length);
@@ -1371,7 +1371,7 @@ function pintarAsiento(el, d) {
   $('#b-esta')?.addEventListener('click', () => modal(`<h2>Está en Shares</h2><p class="muted" style="margin-top:-6px">Queda como cargado con el número que ves en el ERP. No se vuelve a enviar.</p>
       <form id="f-esta"><div class="campo"><label>N° de asiento en Shares</label><input name="numero" inputmode="numeric" class="mono" required></div>
       <div class="campo"><label>Qué viste (ej. “Asiento 1234 del 04/09, mismo importe”)</label><input name="comentario" required minlength="5"></div>
-      <button class="btn btn-acento" type="submit">Confirmar</button></form>`, { alMontar: (m, cerrar) => { $('#f-esta', m).onsubmit = (e) => { e.preventDefault(); conBoton($('button', e.target), async () => { const x = await post('resolver', { accion: 'cargado', ...Object.fromEntries(new FormData(e.target)) }); cerrar(); recargar(x); toast('Asiento confirmado: la cola sigue sola'); }); }; } }));
+      <button class="btn btn-acento" type="submit">Confirmar</button></form>`, { alMontar: (m, cerrar) => { $('#f-esta', m).onsubmit = (e) => { e.preventDefault(); conBoton($('button', e.target), async () => { const x = await post('resolver', { accion: 'cargado', ...Object.fromEntries(new FormData(e.target)) }); cerrar(); recargar(x); toast('Asiento confirmado: la cola continúa automáticamente'); }); }; } }));
   $('#b-noesta')?.addEventListener('click', async () => {
     const m = await pedirTexto({ titulo: 'No está en Shares', ayuda: 'Vuelve a “Para enviar”. Confirmalo solo si lo buscaste y no está: si estuviera, se duplicaría.', etiqueta: 'Dónde lo buscaste', boton: 'Volver a pendiente' });
     if (m) conBoton($('#b-noesta'), async () => { recargar(await post('resolver', { accion: 'no_cargado', comentario: m })); toast('Volvió a “Para enviar”'); });
@@ -1528,7 +1528,7 @@ async function vistaLote(el, id) {
     <tbody>${as.map(a => filaAsiento(a, { empresa: false })).join('')}</tbody></table></div></div>`;
   conectarFilas(el);
   $('#b-desc-lote')?.addEventListener('click', async () => {
-    const m = await pedirTexto({ titulo: `Descartar ${descartables} asiento${descartables > 1 ? 's' : ''}`, ayuda: 'Se descartan todos los de este archivo que todavía no se mandaron a Shares (los cargados o en cola no se tocan). Quedan en el historial y se pueden reabrir.', etiqueta: 'Motivo', boton: 'Descartar' });
+    const m = await pedirTexto({ titulo: `Descartar ${descartables} asiento${descartables > 1 ? 's' : ''}`, ayuda: 'Se descartan todos los de este archivo que todavía no se enviaron a Shares (los cargados o en cola no se tocan). Quedan en el historial y se pueden reabrir.', etiqueta: 'Motivo', boton: 'Descartar' });
     if (!m) return;
     conBoton($('#b-desc-lote'), async () => { const r = await api(`/api/lotes/${id}/descartar`, { method: 'POST', body: { motivo: m } }); toast(`${r.descartados} descartado${r.descartados === 1 ? '' : 's'}`); router(); });
   });
@@ -1571,7 +1571,7 @@ async function adminSalud(el) {
       { ok: s.envio_habilitado, txtNo: 'Apagado', t: 'Envío a Shares', det: s.envio_habilitado ? (s.tope_por_envio ? `Activo en modo prueba: hasta ${s.tope_por_envio} asientos por envío` : 'Activo, sin tope') : 'Se importa y controla, pero no se registra nada' },
     ] },
     { titulo: 'Datos', filas: [
-      { ok: s.empresas > 0 && !s.empresas_sin_ejercicio, t: 'Empresa', det: s.empresas ? 'Lista para cargar asientos' : 'Se arma sola al elegir la sociedad', err: s.empresas_sin_ejercicio ? 'Falta el año del ejercicio (Configuración → Empresas)' : '' },
+      { ok: s.empresas > 0 && !s.empresas_sin_ejercicio, t: 'Empresa', det: s.empresas ? 'Lista para cargar asientos' : 'Se crea automáticamente al elegir la sociedad', err: s.empresas_sin_ejercicio ? 'Falta el año del ejercicio (Configuración → Empresas)' : '' },
       { ok: true, t: 'Plan de cuentas', det: s.empresas_con_plan ? 'Cargado: la app controla las cuentas antes de enviar' : 'Opcional: sin plan, las cuentas las controla Shares al recibir cada asiento' },
     ] },
   ], `Versión ${esc(s.version)}`);
@@ -1585,7 +1585,7 @@ async function adminEmpresas(el) {
   const afuera = r.soc && r.soc !== 'ARGENTINA';
   const unaSola = afuera || r.empresas.length > 0;   // Argentina es una sola sociedad: igual que afuera
   el.innerHTML = `<div class="acciones" style="margin-bottom:12px">${r.ve_argentina === false || afuera ? '' : `<button class="btn btn-negro" id="b-fact">${ICO.download}Traer de la app de facturas</button><button class="btn" id="b-ne">${ICO.plus}Nueva empresa a mano</button>`}${ext.length ? `<button class="btn" id="b-ext">${ICO.plus}Agregar sociedad de otro país</button>` : ''}</div>
-    <p class="small muted">El año del ejercicio es el que tiene abierto Shares para la empresa. Si no lo sabés, dejá el año en curso: si no coincide, Shares rechaza el primer asiento (sin registrar nada), avisa cuál es el correcto y la app lo corrige sola. Las fechas de inicio y cierre son opcionales.</p>
+    <p class="small muted">El año del ejercicio es el que tiene abierto Shares para la empresa. Si no lo sabés, dejá el año en curso: si no coincide, Shares rechaza el primer asiento (sin registrar nada), avisa cuál es el correcto y la app lo corrige automáticamente. Las fechas de inicio y cierre son opcionales.</p>
     <div class="tabla-wrap"><table><thead><tr><th>${afuera ? 'País' : 'CUIT'}</th><th>Razón social</th><th>Año</th><th>Ejercicio</th><th class="num">Cuentas</th><th>Estado</th><th></th></tr></thead><tbody>
     ${r.empresas.map(e => `<tr><td class="${afuera ? '' : 'mono'}">${afuera ? esc(paisDeSoc({ sigla: e.cuit })) : fmtCuit(e.cuit)}</td><td>${esc(e.razon_social)}</td><td class="mono">${esc(e.periodo_contable || '—')}</td>
       <td class="mono">${e.pdesde && e.phasta ? `${fmtF(e.pdesde)} al ${fmtF(e.phasta)}` : '<span class="txt-warn">sin fechas</span>'}</td><td class="num">${e.cuentas || '—'}</td>
@@ -1636,7 +1636,7 @@ async function adminEmpresas(el) {
   });
   if (unaSola) {
     const e = r.empresas[0];
-    el.innerHTML = `<p class="muted">La empresa de <b>${esc(socActual().nombre)}</b> es la de la sociedad elegida arriba: no hay que elegir ni agregar nada. Solo hace falta revisar el año del ejercicio si Shares tiene otro (igual lo avisa y se corrige solo en el primer envío).</p>
+    el.innerHTML = `<p class="muted">La empresa de <b>${esc(socActual().nombre)}</b> es la de la sociedad elegida arriba: no hay que elegir ni agregar nada. Solo hace falta revisar el año del ejercicio si Shares tiene otro (igual lo avisa y se corrige automáticamente en el primer envío).</p>
       ${e ? `<div class="tabla-wrap"><table><thead><tr><th>Sociedad</th><th>Año</th><th>Ejercicio</th><th class="num">Cuentas</th><th></th></tr></thead><tbody><tr><td><b>${esc(e.razon_social)}</b><small class="sub-celda">${afuera ? esc(paisDeSoc({ sigla: e.cuit })) : 'Argentina · CUIT ' + fmtCuit(e.cuit)}</small></td><td class="mono">${esc(e.periodo_contable || '—')}</td>
         <td class="mono">${e.pdesde && e.phasta ? `${fmtF(e.pdesde)} al ${fmtF(e.phasta)}` : '<span class="muted">según Shares</span>'}</td><td class="num">${e.cuentas || '<span class="muted">—</span>'}</td><td class="acciones"><button class="btn btn-chico" data-ed="${e.cuit}">Editar ejercicio</button></td></tr></tbody></table></div>` : '<p class="muted">Armando la empresa…</p>'}`;
     const b = $('[data-ed]', el);
@@ -1656,7 +1656,7 @@ async function adminCuentas(el) {
       <div class="campo" ${emps.length <= 1 ? 'hidden' : ''}><label for="pe">Empresa</label><select id="pe">${emps.map(e => `<option value="${e.cuit}" ${e.cuit === cuit ? 'selected' : ''}>${esc(e.razon_social)}</option>`).join('')}</select></div>
       <div class="campo ancho"><label for="pq">Filtrar</label><input id="pq" placeholder="Código o denominación"></div>
       <div class="campo"><div class="acciones"><button class="btn btn-negro" id="b-shares">${ICO.refresh}Traer de Shares</button><button class="btn" id="b-imp">${ICO.upload}Importar Excel</button></div></div></div>
-    <p class="small muted">El plan se trae solo de Shares la primera vez; “Traer de Shares” lo actualiza. El código es el de Shares para asientos (el legajo de la cuenta, hasta 3 dígitos). “Traer de Shares” usa el mismo catálogo que la app de facturas. Las cuentas destildadas no reciben asientos (títulos, cuentas madre).</p>
+    <p class="small muted">El plan se trae automáticamente de Shares la primera vez; “Traer de Shares” lo actualiza. El código es el de Shares para asientos (el legajo de la cuenta, hasta 3 dígitos). “Traer de Shares” usa el mismo catálogo que la app de facturas. Las cuentas destildadas no reciben asientos (títulos, cuentas madre).</p>
     <div id="pl"></div>`;
   const cargar = async () => {
     const r = await api('/api/cuentas?empresa=' + cuit);
@@ -1803,7 +1803,7 @@ async function adminConfig(el) {
   const r = await api('/api/config');
   const cfg = r.config;
   el.innerHTML = `<section class="cfg-sec"><h3 class="cfg-h">${ICO.send}Envío a Shares</h3><div class="panel">
-      <div class="cfg-row"><div><div class="t">Enviar asientos a Shares</div><div class="d">Apagado: se importan y controlan, pero no se registra nada en Shares. Shares no controla duplicados: lo que se manda, queda.</div></div>
+      <div class="cfg-row"><div><div class="t">Enviar asientos a Shares</div><div class="d">Apagado: se importan y controlan, pero no se registra nada en Shares. Shares no controla duplicados: lo que se envía queda registrado.</div></div>
         <div class="cfg-ctrl"><label class="switch"><input type="checkbox" id="sw-env" ${cfg.envio_habilitado ? 'checked' : ''} aria-label="Enviar asientos a Shares"><span></span></label><span class="sw-txt" id="sw-txt">${cfg.envio_habilitado ? 'Activado: “Enviar a Shares” registra de verdad' : 'Apagado'}</span></div></div>
       <div class="cfg-row"><div><div class="t">Tope por envío (modo prueba)</div><div class="d">Cuántos asientos se pueden mandar por vez. Shares recomienda arrancar con 1 y verificarlo en el ERP. Con 0 no hay tope.</div></div>
         <div class="cfg-ctrl"><input type="number" id="tope" value="${esc(cfg.tope_por_envio)}" min="0" step="1" style="width:90px"><span class="muted">asientos</span></div></div>
@@ -1876,7 +1876,7 @@ const PASOS_GUIA = [
   ['upload', 'Subís el Excel', 'El mismo Excel de movimientos bancarios, con todas sus hojas. La app arma un asiento por cada bloque (Fecha, renglones, Totales y observación) y deja afuera los modelos vacíos y los marcados “ok - pasado”, que ya se cargaron a mano.'],
   ['shield', 'Controles', 'Antes de guardar, cada asiento se controla: que balancee al centavo, que las cuentas existan y reciban asientos, que la fecha esté dentro del ejercicio y que no esté repetido.'],
   ['inbox', 'Corregís lo observado', 'Los que tienen errores quedan “Con errores”, con el motivo. Se corrigen en la app (cuentas, importes, fecha, observación) o en el Excel, y se vuelven a controlar.'],
-  ['send', 'Aprobás y se envía', 'Un aprobador elige los asientos en “Enviar a Shares”. Se mandan de a uno, en orden de fecha, en segundo plano: podés cerrar la pestaña.'],
+  ['send', 'Aprobás y se envía', 'Un aprobador elige los asientos en “Enviar a Shares”. Se envían de a uno, en orden de fecha, en segundo plano: podés cerrar la pestaña.'],
   ['check', 'Shares devuelve el número', 'Cada asiento cargado queda con su número de Shares. Desde “Archivos subidos” se descarga el Excel con el resultado de cada uno.'],
 ];
 const GUIA_ESTADOS = [
@@ -1886,7 +1886,7 @@ const GUIA_ESTADOS = [
   ['enviando', 'Saliendo hacia Shares en este momento.'],
   ['cargado', 'Registrado en Shares, con su número de asiento.'],
   ['error', 'Shares lo rechazó con un motivo (por ejemplo, período cerrado). No quedó registrado: se corrige y se reenvía.'],
-  ['dudoso', 'Salió hacia Shares y no llegó la respuesta. Puede haber quedado registrado: hay que buscarlo en el ERP y marcar si está o no. Ese asiento no se reenvía solo; los demás siguen saliendo.'],
+  ['dudoso', 'Salió hacia Shares y no llegó la respuesta. Puede haber quedado registrado: hay que buscarlo en el ERP y marcar si está o no. Ese asiento no se reenvía automáticamente; los demás siguen saliendo.'],
   ['descartado', 'No se va a enviar. Queda en el historial y se puede reabrir.'],
 ];
 async function vistaGuia(el) {
@@ -1902,7 +1902,7 @@ async function vistaGuia(el) {
         <p><b>Bloques en cero o sin fecha:</b> se ignoran (son los modelos para el mes siguiente). Los renglones en cero dentro de un asiento con importes se sacan.</p>
         <p><b>Observaciones:</b> Shares guarda hasta 70 caracteres. Si son más largas, la app avisa.</p></div></div>
       <div class="panel"><div class="panel-titulo"><h2>Si algo sale mal</h2></div><div class="panel-pad guia-txt">
-        <p><b>Rechazado por Shares:</b> entrá al asiento y vas a ver el mensaje de Shares. No quedó registrado: corregilo y volvé a enviarlo. Si el rechazo es por el año del ejercicio, la app lo corrige sola y lo reenvía.</p>
+        <p><b>Rechazado por Shares:</b> entrá al asiento y vas a ver el mensaje de Shares. No quedó registrado: corregilo y volvé a enviarlo. Si el rechazo es por el año del ejercicio, la app lo corrige automáticamente y lo reenvía.</p>
         <p><b>Dudoso:</b> buscalo en Shares (empresa, fecha, importe y observación figuran en el asiento). Si está, marcá “Sí, está” y anotá el número; si no, “No está” y vuelve a “Para enviar”. Nunca lo marques “No está” sin buscarlo: Shares no controla duplicados.</p>
         <p><b>Repetido:</b> si un asiento es igual a otro (misma fecha, cuentas, importes y observación), queda frenado. Si de verdad va dos veces, un aprobador acepta el duplicado con un comentario.</p>
         <p><b>Error en el Excel:</b> si el asiento todavía no se envió, corregilo en la app o descartalo y volvé a subir el Excel corregido.</p>
