@@ -842,7 +842,7 @@ function shell(ruta) {
         ${it('enviar', 'send', 'Enviar a Shares', '<span class="cnt hot" data-cnt="enviar"></span>')}
         ${it('asientos', 'table', 'Asientos', '<span class="cnt hot" data-cnt="dudosos"></span>')}
         ${it('lotes', 'layers', 'Archivos subidos')}
-        ${it('tarjetas', 'coin', 'Tarjetas')}
+        ${it('tarjetas', 'coin', 'Tarjetas', '<span class="cnt hot" data-cnt="tarjetas"></span>')}
         ${puede('admin') ? `<div class="grp-t">Datos</div>${it('admin', 'gear', 'Configuración')}` : ''}
         <div class="grp-t">Ayuda</div>
         ${it('guia', 'book', 'Guía de uso')}
@@ -863,7 +863,7 @@ function shell(ruta) {
       <a href="#/enviar" class="${a === 'enviar' ? 'activo' : ''}">${ICO.send}Enviar<span class="cnt hot" data-cnt="enviar"></span></a>
       <a href="#/asientos" class="${a === 'asientos' ? 'activo' : ''}">${ICO.table}Asientos<span class="cnt hot" data-cnt="dudosos"></span></a>
       <a href="#/lotes" class="${a === 'lotes' ? 'activo' : ''}">${ICO.layers}Archivos</a>
-      <a href="#/tarjetas" class="${a === 'tarjetas' ? 'activo' : ''}">${ICO.coin}Tarjetas</a>
+      <a href="#/tarjetas" class="${a === 'tarjetas' ? 'activo' : ''}">${ICO.coin}Tarjetas<span class="cnt hot" data-cnt="tarjetas"></span></a>
     </nav>`;
 }
 
@@ -875,7 +875,7 @@ async function contadores(t = null) {
       t = await api('/api/tablero');
     }
     const pe = t.por_estado || {};
-    S.cnt = { at: Date.now(), enviar: (pe.pendiente?.n || 0) + (pe.error?.n || 0), dudosos: pe.dudoso?.n || 0 };
+    S.cnt = { at: Date.now(), enviar: (pe.pendiente?.n || 0) + (pe.error?.n || 0), dudosos: pe.dudoso?.n || 0, tarjetas: t.tarjetas?.n || 0 };
     pintarContadores(S.cnt);
   } catch { /* no es crítico */ }
 }
@@ -1025,6 +1025,7 @@ async function vistaInicio(el) {
       <div class="acciones"><a class="btn btn-acento" href="#/importar">${ICO.upload}Importar Excel</a></div></div>
     ${!t.empresas ? `<div class="panel panel-pad" style="margin-bottom:16px"><h2 style="margin-bottom:6px">Falta configurar las empresas</h2><p class="muted" style="margin:0 0 12px">Para cargar asientos, cada sociedad necesita su CUIT y el año del ejercicio tal como está en Shares.${puede('admin') ? '' : ' Pedíselo a un administrador.'}</p>${puede('admin') ? `<a class="btn btn-negro" href="#/admin" data-tab="1">${ICO.gear}Cargar empresas</a>` : ''}</div>` : ''}
     ${n('dudoso') ? `<a class="panel panel-pad aviso-pagos" href="#/asientos" data-grupo="dudoso" style="border-color:var(--warn);box-shadow:0 0 0 3px var(--warn-bg)">${ICO.alert}<span><b>${n('dudoso')} asiento${n('dudoso') > 1 ? 's' : ''} dudoso${n('dudoso') > 1 ? 's' : ''}.</b> Salió el pedido hacia Shares y no llegó la respuesta. Hay que fijarse en el ERP si quedó registrado. El resto de los asientos se sigue enviando.</span>${ICO.arrow}</a>` : ''}
+    ${t.tarjetas?.n ? `<a class="panel panel-pad aviso-pagos" href="#/tarjetas" style="border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft, var(--pos-bg))">${ICO.coin}<span><b>${t.tarjetas.n} resumen${t.tarjetas.n > 1 ? 'es' : ''} de tarjeta para revisar</b>: ${esc(t.tarjetas.resumenes.map(x => [x.banco, x.tarjeta].filter(Boolean).join(' ')).join(', '))}${t.tarjetas.n > t.tarjetas.resumenes.length ? '…' : ''}. Revisalo${t.tarjetas.n > 1 ? 's' : ''} y mandá el asiento a Shares.</span>${ICO.arrow}</a>` : ''}
     <div class="kpis">
       ${kpi('Para enviar', enviar, enviar ? $$m((pe.pendiente?.monto || 0) + (pe.error?.monto || 0)) : 'Nada pendiente', { href: '#/enviar' })}
       ${kpi('Con errores', errores, errores ? 'Corregilos antes de enviar' : 'Sin errores', { href: '#/asientos', clase: errores ? 'alerta' : '' })}
@@ -1437,7 +1438,7 @@ async function vistaTarjetas(el) {
 async function vistaTarjeta(el, id) {
   let d = await api('/api/tarjetas/' + id);
   const pintar = () => {
-    const R = d.resumen, ed = d.editable && puede('carga');
+    const R = d.resumen, ed = d.editable && puede('carga'), D = d.diferencias || { items: [] };
     const hayUsd = d.lineas.some(x => x.moneda !== 'ARS' && x.moneda !== 'EUR'), hayEur = d.lineas.some(x => x.moneda === 'EUR');
     const nom = (c) => d.plan.find(p => String(p.codigo) === String(c))?.denominacion || '';
     const est = d.asiento ? badgeTarjeta({ asiento: d.asiento }) : '<span class="badge b-pendiente">Para revisar</span>';
@@ -1463,8 +1464,15 @@ async function vistaTarjeta(el, id) {
           <td><input class="mono tj-cta" data-cta="${x.id}" list="dl-tj" value="${esc(x.cuenta_contable ?? '')}" ${ed && !x.excluido ? '' : 'disabled'}><small class="sub-celda">${esc(nom(x.cuenta_contable)) || (x.cuenta_contable ? '<span class="txt-neg">no está en el plan</span>' : '')}</small></td>
           <td><input type="checkbox" data-va="${x.id}" ${x.excluido ? '' : 'checked'} ${ed ? '' : 'disabled'} aria-label="Incluir en el asiento"></td></tr>`).join('')}
         </tbody></table></div></section>
+      ${D.items.length ? `<section class="panel"><div class="panel-titulo"><h2>Diferencias ticket − pagado</h2><label class="small"><input type="checkbox" id="tj-dif-va" ${D.incluir ? 'checked' : ''} ${ed ? '' : 'disabled'}> Van en el asiento</label></div>
+        <div class="panel-pad"><p class="small muted" style="margin:0 0 12px">Son consumos <b>con ticket</b>: el gasto ya entró a Shares por lo que dice el ticket, pero la tarjeta cobró otra cosa (un descuento de Mercado Pago o del banco, o un envío que no figura en el ticket). Para que la tarjeta cierre con lo que cobró el banco, la diferencia se ajusta acá: <b>si se pagó menos, va al haber de Descuentos obtenidos</b>; <b>si se pagó más, va al debe de Fletes</b>. Neto de este resumen: <b>${$$m(Math.abs(D.neto))} a ${D.neto >= 0 ? 'descuentos' : 'fletes'}</b>.</p>
+        <div class="tj-datos">${D.descuentos ? `<div class="campo"><label>Descuentos obtenidos (${$$m(D.descuentos)})</label><input id="tj-dif-desc" class="mono" list="dl-tj" value="${esc(D.cuenta_descuentos ?? '')}" ${ed && D.incluir ? '' : 'disabled'}><div class="ayuda">${esc(nom(D.cuenta_descuentos))}</div></div>` : ''}
+          ${D.de_mas ? `<div class="campo"><label>Fletes (${$$m(D.de_mas)})</label><input id="tj-dif-flete" class="mono" list="dl-tj" value="${esc(D.cuenta_fletes ?? '')}" ${ed && D.incluir ? '' : 'disabled'}><div class="ayuda">${esc(nom(D.cuenta_fletes))}</div></div>` : ''}</div></div>
+        <div class="tabla-wrap"><table class="no-tarjeta"><thead><tr><th>Fecha</th><th>Consumo</th><th>Comprobante</th><th class="num">Pagado</th><th class="num">Diferencia</th><th>Va a</th></tr></thead><tbody>
+        ${D.items.map(x => `<tr><td class="mono">${fmtF(x.fecha)}</td><td>${esc(x.descripcion)}</td><td>#${x.comprobante_id || '—'}</td><td class="num">${$$m(x.importe)}</td><td class="num"><b class="${x.diferencia > 0 ? 'txt-pos' : 'txt-neg'}">${$$m(x.diferencia)}</b></td><td>${x.diferencia > 0 ? 'Descuentos' : 'Fletes'}</td></tr>`).join('')}
+        </tbody></table></div></section>` : ''}
       <section class="panel"><div class="panel-titulo"><h2>Así queda el asiento</h2></div><div class="tabla-wrap"><table class="no-tarjeta"><thead><tr><th>Cuenta</th><th class="num">Debe</th><th class="num">Haber</th></tr></thead><tbody>
-        ${d.renglones.map(x => `<tr><td><b class="mono">${x.codigo_cuenta}</b> ${esc(x.denominacion || '')}</td><td class="num">${x.debe ? fmtNum.format(x.debe) : ''}</td><td class="num">${x.haber ? fmtNum.format(x.haber) : ''}</td></tr>`).join('') || '<tr><td colspan="3" class="vacio">Faltan cuentas o importes.</td></tr>'}
+        ${d.renglones.map(x => `<tr><td><b class="mono">${x.codigo_cuenta}</b> ${esc(x.denominacion || '')}${x.es_dif ? ' <small class="muted">(diferencias de tickets)</small>' : ''}</td><td class="num">${x.debe ? fmtNum.format(x.debe) : ''}</td><td class="num">${x.haber ? fmtNum.format(x.haber) : ''}</td></tr>`).join('') || '<tr><td colspan="3" class="vacio">Faltan cuentas o importes.</td></tr>'}
         </tbody><tfoot><tr><td>Total</td><td class="num"><b>${fmtNum.format(d.renglones.reduce((a, x) => a + x.debe, 0))}</b></td><td class="num"><b>${fmtNum.format(d.renglones.reduce((a, x) => a + x.haber, 0))}</b></td></tr></tfoot></table></div></section>`;
     if (!ed) return;
     const guardar = (body) => api('/api/tarjetas/' + id, { method: 'PUT', body }).then(n => { d = n; pintar(); }).catch(e => toast(e.message, true));
@@ -1477,6 +1485,9 @@ async function vistaTarjeta(el, id) {
     $$('[data-cta]').forEach(i => i.onchange = () => guardar({ lineas: { [i.dataset.cta]: { cuenta: i.value.trim() || null } } }));
     $$('[data-imp]').forEach(i => i.onchange = () => guardar({ lineas: { [i.dataset.imp]: { importe: monto(i.value) } } }));
     $$('[data-va]').forEach(i => i.onchange = () => guardar({ lineas: { [i.dataset.va]: { excluir: !i.checked } } }));
+    if ($('#tj-dif-va')) $('#tj-dif-va').onchange = (e) => guardar({ dif: { incluir: e.target.checked } });
+    if ($('#tj-dif-desc')) $('#tj-dif-desc').onchange = (e) => guardar({ dif: { descuentos: e.target.value.trim() || null } });
+    if ($('#tj-dif-flete')) $('#tj-dif-flete').onchange = (e) => guardar({ dif: { fletes: e.target.value.trim() || null } });
     const bm = $('#tj-mandar');
     if (bm) bm.onclick = () => conBoton(bm, async () => {
       const tot = d.renglones.reduce((a, x) => a + x.debe, 0);
