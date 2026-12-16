@@ -1213,13 +1213,17 @@ async function vistaEnviar(el) {
     const ids = $$('[data-sel]:checked').map(c => Number(c.dataset.sel));
     const dups = $$('[data-sel]:checked').filter(c => c.dataset.dup === '1').length;
     if (!await confirmar(`¿Enviar ${ids.length} asiento${ids.length > 1 ? 's' : ''} a Shares?\n\nSe registran de verdad en el ERP y se envían en segundo plano, de a uno.${dups ? `\n\n${dups} figura${dups > 1 ? 'n' : ''} igual a otro asiento: no se va${dups > 1 ? 'n' : ''} a enviar hasta que se acepte el duplicado.` : ''}`, { boton: 'Sí, enviar' })) return;
-    const x = await api('/api/enviar', { method: 'POST', body: { ids } });
+    // 1.5.6: los elegidos salen de la lista al instante; se encolan (y controlan) por detrás
+    ids.forEach(i => $(`[data-sel="${i}"]`)?.closest('tr')?.remove()); info();
+    toast(`${ids.length === 1 ? '1 asiento' : ids.length + ' asientos'} en cola para Shares`);
+    api('/api/enviar', { method: 'POST', body: { ids } }).catch(e => { toast('No se encolaron: ' + e.message, true); return null; }).then(x => {
     S.cnt = null;
-    toast(`${x.encolados.length} en cola para Shares${x.rechazados.length ? ` · ${x.rechazados.length} no se pudieron encolar` : ''}`, !x.encolados.length && !!x.rechazados.length);
-    await vistaEnviar(el);
+    if (location.hash.startsWith('#/enviar')) vistaEnviar(el);
+    if (!x) return;
     if (x.rechazados.length) modal(`<h2 style="margin-bottom:4px">${x.rechazados.length} no se encolaron</h2><p class="muted" style="margin:0 0 14px">${x.encolados.length ? 'Los demás ya están en cola.' : 'No se envió nada.'}</p>
       <div class="tabla-wrap"><table class="sin-orden"><tbody>${x.rechazados.map(z => `<tr><td class="mono"><a href="#/asiento/${z.id}">${esc(z.ref || '#' + z.id)}</a></td><td class="small">${esc(z.message)}</td></tr>`).join('')}</tbody></table></div>
       <div class="acciones" style="justify-content:flex-end;margin-top:14px"><button class="btn btn-acento" data-ok>Entendido</button></div>`, { ancho: true, alMontar: (m, c) => { $('[data-ok]', m).onclick = c; } });
+    });
   });
   montarPanelCola(el, () => vistaEnviar(el));
 }
@@ -1494,9 +1498,12 @@ async function vistaTarjeta(el, id) {
     if (bm) bm.onclick = () => conBoton(bm, async () => {
       const tot = d.renglones.reduce((a, x) => a + x.debe, 0);
       if (!await confirmar(`Se enviará a Shares un asiento de ${$$m(tot)} con ${d.renglones.length} renglones, fecha ${fmtF(d.fecha)}: “${d.observaciones}”.`, { boton: 'Enviar a Shares' })) return;
-      const n = await api(`/api/tarjetas/${id}/mandar`, { method: 'POST' });
-      d = n; pintar();
-      toast(n.envio?.encolados?.length ? 'En cola: se envía a Shares en unos segundos' : (n.envio?.rechazados?.[0]?.message || 'Asiento generado'), !n.envio?.encolados?.length);
+      // 1.5.6: se vuelve a la lista al instante; el asiento se genera y se envía por detrás
+      toast('Asiento enviado: se carga en Shares en segundo plano'); S.cnt = null; location.hash = '#/tarjetas';
+      api(`/api/tarjetas/${id}/mandar`, { method: 'POST' }).then(n => {
+        if (!n.envio?.encolados?.length) toast(n.envio?.rechazados?.[0]?.message || 'El asiento se generó pero no entró en la cola', true);
+        S.cnt = null; if (location.hash === '#/tarjetas') router();
+      }).catch(e => toast('No se envió el asiento de la tarjeta: ' + e.message, true));
     });
   };
   pintar();
