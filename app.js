@@ -117,6 +117,31 @@ const rapidaEnCurso = new Set();
 let rapidaRedibujo = null;
 function rapidaClave(path) { let u = ''; try { u = localStorage.getItem('herr_uid') || ''; } catch (e) { /* sin storage */ } return 'rapida:' + u + ':' + path; }
 function rapidaGuardar(k, d) { try { localStorage.setItem(k, JSON.stringify({ at: Date.now(), data: d })); } catch (e) { /* sin lugar: se ignora */ } }
+// ---------------------------------------------------------------------------
+//  Personas: nombre y apellido (como está cargado en el portal) en vez del mail. Se guarda en el
+//  navegador para que las pantallas abran al instante y se renueva por atrás al entrar.
+// ---------------------------------------------------------------------------
+const PERSONAS_K = 'personas_v1:' + location.host;
+let PERSONAS = (() => { try { return JSON.parse(localStorage.getItem(PERSONAS_K) || '{}') || {}; } catch (e) { return {}; } })();
+function persona(x) {
+  const s = String(x ?? '').trim();
+  if (!s) return '';
+  if (!s.includes('@')) return s === 'sistema' ? 'Sistema' : s;
+  const e = s.toLowerCase().replace(/#reemplazado-\d+$/, '');
+  if (PERSONAS[e]) return PERSONAS[e];
+  const yo = S.user;
+  if (yo && String(yo.email || '').toLowerCase() === e && yo.nombre && !String(yo.nombre).includes('@')) return yo.nombre;
+  return e.split('@')[0];
+}
+function cargarPersonas(alCambiar) {
+  return api('/api/personas').then(r => {
+    const nuevo = (r && r.personas) || {};
+    const cambio = JSON.stringify(nuevo) !== JSON.stringify(PERSONAS);
+    PERSONAS = nuevo;
+    try { localStorage.setItem(PERSONAS_K, JSON.stringify(nuevo)); } catch (e) { /* sin lugar */ }
+    if (cambio && alCambiar) alCambiar();
+  }).catch(() => null);
+}
 async function api(path, opts = {}) {
   // Multi-país: con una sociedad de afuera elegida, todo se pide para esa sociedad
   if (S.soc && S.soc !== 'ARGENTINA' && /^\/api\//.test(path) && !/^\/api\/(yo|logout)(\/|$)/.test(path) && !/[?&]soc=/.test(path)) path += (path.includes('?') ? '&' : '?') + 'soc=' + encodeURIComponent(S.soc);
@@ -932,6 +957,8 @@ async function iniciar() {
   if (!S.token) return vistaLogin();
   try { await cargarYo(); } catch { return vistaLogin(); }
   empresas().catch(() => null);
+  const sinNombres = !Object.keys(PERSONAS).length;
+  cargarPersonas(() => { if (sinNombres) router(); });
   await router();
   bienvenida();
 }
@@ -1331,7 +1358,7 @@ function pintarAsiento(el, d) {
         <div class="panel"><div class="panel-titulo"><h2>Shares</h2></div><div class="panel-pad">
           <dl class="kv"><dt>Estado</dt><dd style="font-family:var(--sans)">${badgeEstado(a.estado)}</dd>
             <dt>N° de asiento</dt><dd>${a.shares_numero ? esc(a.shares_numero) : '—'}</dd>
-            ${a.enviado_at ? `<dt>Enviado</dt><dd>${fmtFH(a.enviado_at)} · ${esc(a.enviado_por || '')}</dd>` : ''}
+            ${a.enviado_at ? `<dt>Enviado</dt><dd>${fmtFH(a.enviado_at)} · ${esc(persona(a.enviado_por))}</dd>` : ''}
             ${a.intentos ? `<dt>Intentos</dt><dd>${a.intentos}</dd>` : ''}
             ${a.mensaje && !dud ? `<dt>Mensaje</dt><dd style="font-family:var(--sans)">${esc(a.mensaje)}</dd>` : ''}</dl>
           ${a.estado === 'cargado' && !a.shares_numero && puede('aprobador') ? '<button class="btn btn-chico" id="b-nro" style="margin-top:10px">Anotar el número de Shares</button>' : ''}
@@ -1339,7 +1366,7 @@ function pintarAsiento(el, d) {
           ${d.respuesta ? `<details style="margin-top:6px"><summary class="small">Lo que respondió Shares</summary><pre class="mono small" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(d.respuesta, null, 2))}</pre></details>` : ''}
         </div></div>
         <div class="panel"><div class="panel-titulo"><h2>Historial</h2></div><div class="panel-pad"><ul class="hist">
-          ${d.auditoria.map(h => `<li><b>${esc(ACCIONES_AUD[h.accion] || h.accion)}</b> <span class="muted small">· ${fmtFH(h.ts)} · ${esc(h.usuario || '')}</span>${h.accion !== 'editar' && h.valor_nuevo ? `<div class="small muted" style="overflow-wrap:anywhere">${esc(String(h.valor_nuevo).slice(0, 220))}</div>` : ''}</li>`).join('') || '<li class="muted">Sin movimientos.</li>'}
+          ${d.auditoria.map(h => `<li><b>${esc(ACCIONES_AUD[h.accion] || h.accion)}</b> <span class="muted small">· ${fmtFH(h.ts)} · ${esc(persona(h.usuario))}</span>${h.accion !== 'editar' && h.valor_nuevo ? `<div class="small muted" style="overflow-wrap:anywhere">${esc(String(h.valor_nuevo).slice(0, 220))}</div>` : ''}</li>`).join('') || '<li class="muted">Sin movimientos.</li>'}
         </ul></div></div>
       </div>
     </div>`;
@@ -1523,7 +1550,7 @@ async function vistaLote(el, id) {
   const enviables = as.filter(a => ['pendiente', 'error'].includes(a.estado));
   const descartables = cnt(a => ['pendiente', 'observado', 'error'].includes(a.estado));   // 1.9.1
   el.innerHTML = `<div class="encabezado"><div><a class="btn btn-ghost btn-chico" href="#/lotes">${ICO.back}Archivos subidos</a>
-      <h1 style="margin-top:6px">${esc(L.archivo_nombre || 'Excel')}</h1><p>${esc(L.empresa || fmtCuit(L.cuit_empresa))} · subido el ${fmtFH(L.creado_at)} por ${esc(L.creado_por || '')}</p></div>
+      <h1 style="margin-top:6px">${esc(L.archivo_nombre || 'Excel')}</h1><p>${esc(L.empresa || fmtCuit(L.cuit_empresa))} · subido el ${fmtFH(L.creado_at)} por ${esc(persona(L.creado_por))}</p></div>
     <div class="acciones"><button class="btn" id="b-exp">${ICO.download}Descargar Excel con resultados</button>${descartables && puede('carga') ? `<button class="btn btn-rojo" id="b-desc-lote">${ICO.x}Descartar los ${descartables} sin mandar</button>` : ''}${enviables.length ? `<a class="btn btn-acento" href="#/enviar">${ICO.send}Enviar a Shares</a>` : ''}</div></div>
     <div class="kpis">
       ${kpi('Asientos', as.length, $$m(as.filter(a => a.estado !== 'descartado').reduce((s, a) => s + (a.total || 0), 0)))}
@@ -1833,7 +1860,7 @@ async function adminConfig(el) {
 async function adminAuditoria(el) {
   const r = await api('/api/auditoria');
   el.innerHTML = `<div class="tabla-wrap tabla-scroll"><table><thead><tr><th>Fecha</th><th>Usuario</th><th>Qué</th><th>Acción</th><th>Detalle</th></tr></thead><tbody>
-    ${r.auditoria.map(a => `<tr><td class="mono small">${fmtFH(a.ts)}</td><td class="small">${esc(a.usuario || '')}</td><td class="small">${a.entidad === 'asiento' ? `<a href="#/asiento/${esc(a.entidad_id)}">asiento #${esc(a.entidad_id)}</a>` : a.entidad === 'lote' ? `<a href="#/lote/${esc(a.entidad_id)}">archivo #${esc(a.entidad_id)}</a>` : esc(`${a.entidad} ${a.entidad_id}`)}</td>
+    ${r.auditoria.map(a => `<tr><td class="mono small">${fmtFH(a.ts)}</td><td class="small">${esc(persona(a.usuario))}</td><td class="small">${a.entidad === 'asiento' ? `<a href="#/asiento/${esc(a.entidad_id)}">asiento #${esc(a.entidad_id)}</a>` : a.entidad === 'lote' ? `<a href="#/lote/${esc(a.entidad_id)}">archivo #${esc(a.entidad_id)}</a>` : esc(`${a.entidad} ${a.entidad_id}`)}</td>
       <td class="small">${esc(ACCIONES_AUD[a.accion] || a.accion)}</td><td class="small muted" style="max-width:420px;overflow-wrap:anywhere">${esc(String(a.valor_nuevo || '').slice(0, 200))}</td></tr>`).join('')}
   </tbody></table></div>`;
 }
@@ -1843,7 +1870,7 @@ async function adminAuditoria(el) {
 // ---------------------------------------------------------------------------
 async function vistaMiCuenta(el) {
   if (S.user.central) {
-    el.innerHTML = `<div class="encabezado"><div><h1>Mi cuenta</h1><p>${esc(S.user.email)} · rol ${esc(S.user.rol)}</p></div></div>
+    el.innerHTML = `<div class="encabezado"><div><h1>Mi cuenta</h1><p>${esc(persona(S.user.email))} · ${esc(S.user.email)} · rol ${esc(S.user.rol)}</p></div></div>
       ${bloqueInstalar()}
       <div class="panel panel-pad" style="max-width:560px"><h2 style="margin-bottom:12px">Usuario y contraseña</h2>
         <p class="muted">Usás el mismo usuario en todas las herramientas de Lucciano's. La contraseña y los permisos se manejan desde el portal.</p>
@@ -1851,7 +1878,7 @@ async function vistaMiCuenta(el) {
     montarInstalar(el);
     return;
   }
-  el.innerHTML = `<div class="encabezado"><div><h1>Mi cuenta</h1><p>${esc(S.user.email)} · rol ${esc(S.user.rol)}</p></div></div>
+  el.innerHTML = `<div class="encabezado"><div><h1>Mi cuenta</h1><p>${esc(persona(S.user.email))} · ${esc(S.user.email)} · rol ${esc(S.user.rol)}</p></div></div>
     ${bloqueInstalar()}
     <div class="panel panel-pad" style="max-width:560px"><h2 style="margin-bottom:12px">Doble factor</h2>
       ${S.user.totp_activo ? '<p><span class="badge b-ok">Activo</span> Al ingresar se solicitará el código de tu aplicación autenticadora.</p>'
