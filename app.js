@@ -26,14 +26,10 @@
 // ---------------------------------------------------------------------------
 //  Estado y utilidades
 // ---------------------------------------------------------------------------
-const API = (() => {
-  // ?api=http://localhost:8787 permite apuntar a otro Worker (pruebas)
-  try {
-    const q = new URLSearchParams(location.search).get('api');
-    if (q) localStorage.setItem('asientos_api', q);
-    return (localStorage.getItem('asientos_api') || window.ASIENTOS_API).replace(/\/$/, '');
-  } catch { return String(window.ASIENTOS_API).replace(/\/$/, ''); }
-})();
+// La dirección del servidor es fija: no se puede cambiar desde un link ni queda guardada en el navegador.
+// Se borra la que pudo haber quedado de versiones anteriores.
+try { localStorage.removeItem('asientos_api'); } catch (e) { /* sin storage */ }
+const API = String(window.ASIENTOS_API).replace(/\/$/, '');
 
 // Login único: la sesión viene del portal de Herramientas (Worker acceso-api)
 const PORTAL = 'https://herramientas.luccianos.com.ar';
@@ -1646,8 +1642,8 @@ async function adminEmpresas(el) {
   // Las dos apps están en el mismo sitio (juanluccianos.github.io): si ya entraste a facturas en este navegador,
   // se usa esa sesión para leer sus empresas (solo lectura; no se toca nada de facturas).
   if ($('#b-fact', el)) $('#b-fact', el).onclick = () => conBoton($('#b-fact', el), async () => {
-    let tokF = null, apiF = 'https://facturas-api.lucciano-viaticos.workers.dev';
-    try { tokF = localStorage.getItem('facturas_token'); apiF = (localStorage.getItem('facturas_api') || apiF).replace(/\/$/, ''); } catch { }
+    let tokF = null; const apiF = 'https://facturas-api.lucciano-viaticos.workers.dev';
+    try { tokF = localStorage.getItem('facturas_token'); } catch { }
     const sinSesion = () => modal(`<h2>Primero entrá a la app de facturas</h2><p>Para leer las empresas necesito tu sesión de facturas en <b>este mismo navegador</b>.</p>
       <p class="muted">Abrí la app de facturas, ingresá con tu usuario, volvé a esta pestaña y tocá de nuevo “Traer de la app de facturas”.</p>
       <div class="acciones" style="justify-content:flex-end"><a class="btn btn-negro" href="https://juanluccianos.github.io/facturasluccianos/" target="_blank" rel="noopener">Abrir facturas</a></div>`);
